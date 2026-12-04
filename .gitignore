@@ -4,7 +4,8 @@
 # ------------------------------------------------------------
 
 # Dados e backups (cronograma, planos, apontamentos) — ficam no Firebase ou na pasta da obra
-dados/
+# só a pasta dados/ da raiz (js/dados/ é código e vai para o site)
+/dados/
 backup*.json
 backup_*.json
 cronograma*.json
