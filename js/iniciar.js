@@ -1,0 +1,69 @@
+/* Carregador da página (index.html).
+   1. lê a sessão de login (mesma conta e mesma lista de acessos do Controle de Dragagem);
+   2. pelo papel escolhe o modo:
+        leitura     qualquer um (sem login ou sem acesso): Painel, 3D, Estacas, Apontamentos, relatório
+        cronograma  + Programação semanal, Simulação, planos e a tendência do cronograma
+        edicao      tudo e grava (editor e admin)
+   3. lê os dados do Firebase (controles/estacas) — a parte restrita só para quem pode —, carrega o app
+      e passa a receber ao vivo o que os outros lançarem.
+   O modo só decide o que aparece: as regras do Firestore recusam no servidor qualquer leitura ou gravação
+   sem o papel certo, mesmo que alguém altere a página. */
+import { ligarAnalytics } from "../firebase/firebase-init.js";
+
+const V = new URL(import.meta.url).searchParams.get("v");            // versão (ver importmap no HTML)
+const comV = (u) => (V ? `${u}?v=${V}` : u);
+const script = (src) => new Promise((ok, erro) => {
+  const s = document.createElement("script");
+  s.src = src; s.onload = ok; s.onerror = () => erro(new Error("não foi possível carregar " + src));
+  document.body.appendChild(s);
+});
+// quem nunca entrou neste navegador (em nenhum dos controles) não baixa o módulo de login
+const jaEntrou = () => { try { return ["dragagem.conta", "otws.conta"].some((k) => localStorage.getItem(k) === "1"); } catch (e) { return false; } };
+
+async function lerSessao() {
+  if (!jaEntrou()) return { email: null, papel: null };
+  try { return await (await import("../firebase/conta.js")).sessao(); }
+  catch (e) { console.warn("Login:", e); return { email: null, papel: null, erro: e }; }
+}
+
+const aviso = (msg) => { const el = document.getElementById("carregando"); if (el) el.textContent = msg; };
+
+async function iniciar() {
+  const ses = await lerSessao();
+  const edicao = ses.papel === "admin" || ses.papel === "editor", verCron = edicao || ses.papel === "cronograma";
+  document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : "leitura";
+  window.SESSAO = ses;
+
+  aviso("Carregando dados do Firebase…");
+  const E = await import("../firebase/estacas.js");
+  let aoMudar = null;
+  const dados = await E.vigiar({ cronograma: verCron }, (parte, d) => aoMudar?.(parte, d));
+  window.FB_DADOS = dados;
+  window.FB = { E, edicao, verCron };
+  if (edicao) window.FB_SYNC = E.criarSync(dados.estado);
+
+  await script(comV("js/dados/cadastro.js"));
+  await script(comV("js/app.js"));
+  document.getElementById("carregando").hidden = true;
+
+  // alguém gravou no banco: atualiza a tela sem recarregar
+  aoMudar = (parte, d) => {
+    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], campo: ["blocos", "itensGrupo"],
+      planos: ["plano", "planoAtaque"], cronograma: ["cronoExtrato"] }[parte];
+    if (!mapa) return;                     // resumo do controle: só muda com o cronograma (recarregar)
+    const novo = {};
+    for (const k of mapa) novo[k] = k === "estacas" ? (d.estado.estacas || undefined) : d.estado[k];
+    if (novo.estacas === undefined) delete novo.estacas;
+    window.FB_SYNC?.receber(novo);
+    window.aoAtualizarDados?.(novo);
+  };
+
+  const conta = await import(comV("./conta.js"));
+  conta.montar(ses, { comV });
+  ligarAnalytics().catch(() => {});
+}
+
+iniciar().catch((e) => {
+  console.error(e);
+  aviso("Erro ao abrir: " + String(e.message || e));
+});

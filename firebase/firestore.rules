@@ -1,0 +1,127 @@
+rules_version = '2';
+// Regras do Cloud Firestore — projeto otws-csd, banco (default). Valem para TODOS os controles da obra
+// (controle-dragagem e controle-estacas guardam cópias iguais deste arquivo: alterou um, copie para o outro).
+// Cole no console: Firestore Database > Regras > Publicar.
+//
+// Quem pode o quê (login do Firebase Authentication com a conta Google; e-mail verificado pelo Google):
+//   qualquer pessoa ............ lê o resumo (controles/{controle}) e o que os Painéis mostram (ciclos da dragagem;
+//                                cadastro, apontamentos e campo das estacas)
+//   papel "cronograma" ......... + lê o cronograma
+//   papel "editor" ............. + lê tudo e grava (ciclos, batimetrias, cronograma, aferição, histórico)
+//   papel "admin" .............. + gerencia a lista de acessos (coleção acessos)
+//   quem entrou ............... grava o próprio registro (usuarios) e pode pedir acesso (solicitacoes)
+// O papel fica em acessos/{e-mail em minúsculas}.papel. Nenhum e-mail fica escrito aqui: os
+// administradores são só os da coleção acessos. Ninguém consegue tirar o próprio acesso de admin, então
+// a lista não fica sem administrador por engano; se um dia ficar, edite acessos/{e-mail} pelo console.
+//
+// A página só esconde abas; quem barra de verdade é isto aqui, no servidor do Google. Alterar o HTML
+// pelo "inspecionar" não muda o token de login nem o papel, então não dá acesso a nada.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function logado() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function meuEmail() { return request.auth.token.email.lower(); }
+    function refAcesso() { return /databases/$(database)/documents/acessos/$(meuEmail()); }
+    function papel() {
+      return logado() && exists(refAcesso()) ? get(refAcesso()).data.papel : '';
+    }
+    function ehAdmin() { return papel() == 'admin'; }
+    function ehEditor() { return ehAdmin() || papel() == 'editor'; }
+    function veCronograma() { return ehEditor() || papel() == 'cronograma'; }
+
+    // ---------- lista de acessos ----------
+    match /acessos/{email} {
+      allow get: if (logado() && email == meuEmail()) || ehAdmin();
+      allow list: if ehAdmin();
+      allow create, update: if ehAdmin()
+        && email == email.lower()
+        && request.resource.data.keys().hasOnly(['papel', 'nome', 'por', 'em'])
+        && request.resource.data.papel in ['admin', 'editor', 'cronograma']
+        && request.resource.data.por == meuEmail()
+        // ninguém tira o próprio acesso de administrador (evita ficar sem admin)
+        && (email != meuEmail() || request.resource.data.papel == 'admin');
+      // cada um pode trocar só o próprio nome (papel continua igual)
+      allow update: if logado() && email == meuEmail()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'por', 'em'])
+        && request.resource.data.por == meuEmail()
+        && (request.resource.data.nome == null
+            || (request.resource.data.nome is string && request.resource.data.nome.size() <= 80));
+      allow delete: if ehAdmin() && email != meuEmail();
+    }
+
+    // ---------- quem já entrou (cada um grava o próprio registro ao abrir o painel) ----------
+    match /usuarios/{email} {
+      allow get: if (logado() && email == meuEmail()) || ehAdmin();
+      allow list: if ehAdmin();
+      allow create, update: if logado() && email == meuEmail()
+        && request.resource.data.keys().hasOnly(['nome', 'foto', 'ultimo'])
+        && request.resource.data.ultimo == request.time
+        && (request.resource.data.nome == null
+            || (request.resource.data.nome is string && request.resource.data.nome.size() <= 120))
+        && (request.resource.data.foto == null
+            || (request.resource.data.foto is string && request.resource.data.foto.size() <= 500));
+      allow delete: if ehAdmin();
+    }
+
+    // ---------- pedidos de acesso: o usuário pede, o administrador aceita ou recusa ----------
+    match /solicitacoes/{email} {
+      allow get: if (logado() && email == meuEmail()) || ehAdmin();
+      allow list: if ehAdmin();
+      // o próprio usuário cria ou refaz o pedido (sempre "pendente"; não consegue se aprovar)
+      allow create, update: if logado() && email == meuEmail()
+        && request.resource.data.keys().hasOnly(['papel', 'motivo', 'nome', 'em', 'status'])
+        && request.resource.data.papel in ['admin', 'editor', 'cronograma']
+        && request.resource.data.status == 'pendente'
+        && request.resource.data.em == request.time
+        && (request.resource.data.motivo == null
+            || (request.resource.data.motivo is string && request.resource.data.motivo.size() <= 500))
+        && (request.resource.data.nome == null
+            || (request.resource.data.nome is string && request.resource.data.nome.size() <= 80));
+      // o administrador responde (o acesso em si é gravado em acessos/{email}, na mesma operação)
+      allow update: if ehAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'por', 'respondido', 'resposta'])
+        && request.resource.data.status in ['aceita', 'recusada']
+        && request.resource.data.por == meuEmail()
+        && request.resource.data.respondido == request.time
+        && (request.resource.data.resposta == null
+            || (request.resource.data.resposta is string && request.resource.data.resposta.size() <= 300));
+      allow delete: if ehAdmin() || (logado() && email == meuEmail());
+    }
+
+    // ---------- controles da obra (controles/dragagem e futuros) ----------
+    match /controles/{controle} {
+      allow read: if true;
+      allow write: if ehEditor();
+
+      match /ciclos/{id} {
+        allow read: if true;
+        allow write: if ehEditor();
+      }
+      match /cronograma/{id} {
+        allow read: if veCronograma();
+        allow write: if ehEditor();
+      }
+      // histórico: só acrescenta, sempre com o e-mail de quem gravou
+      match /publicacoes/{id} {
+        allow read: if ehEditor();
+        allow create: if ehEditor() && request.resource.data.por == meuEmail();
+      }
+      // demais subcoleções: só editores (ex.: dragagem/registros/afericao), com estas exceções de leitura
+      // do controle de estacas: cadastro, apontamentos e campo (blocos das raiz, provas de carga) são
+      // públicos como o Painel; planos (sequência das raiz e plano de ataque) para quem vê o cronograma
+      match /{subcolecao}/{id} {
+        allow read: if (ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes']))
+          || (controle == 'estacas' && subcolecao in ['cadastro', 'apontamentos', 'campo'])
+          || (controle == 'estacas' && subcolecao == 'planos' && veCronograma());
+        allow write: if ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes']);
+      }
+    }
+
+    // todo o resto fica fechado até ter regra própria
+    match /{caminho=**} {
+      allow read, write: if false;
+    }
+  }
+}

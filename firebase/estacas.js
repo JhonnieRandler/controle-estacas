@@ -1,0 +1,211 @@
+/* Controle de estacas no Firestore (controles/estacas) — leitura ao vivo e gravação por diferença.
+
+   controles/estacas                      resumo público: nome, schema, resumo (cronograma sem nomes nem tendência,
+                                          em JSON), resumo_ref (data de referência do extrato), atualizado_em
+   controles/estacas/cadastro/{seg}       { estacas: [ … ] }          cadastro das estacas do segmento   (público)
+   controles/estacas/apontamentos/{seg}   { itens: { id: {…} } }      apontamentos do segmento          (público)
+   controles/estacas/campo/blocos         { blocos: { "seg|B1": { ARR, FORMA, ARMCONC } } }             (público)
+   controles/estacas/campo/itens          { itens: { atividadeId: { data } } }   provas de carga         (público)
+   controles/estacas/planos/raiz          { dados: JSON }   plano de ação das estacas raiz      (quem vê o cronograma)
+   controles/estacas/planos/ataque        { dados: JSON }   plano de ataque das metálicas       (quem vê o cronograma)
+   controles/estacas/planos/ataque_rev00  { dados: JSON }   plano de ataque original (PDF REV00) (quem vê o cronograma)
+   controles/estacas/cronograma/base      { dados: JSON }   associação estaca × atividades, pesos e datas  (idem)
+   controles/estacas/cronograma/extrato   { dados: JSON }   extrato novo importado (substitui datas/pesos) (idem)
+   controles/estacas/publicacoes/{auto}   histórico das cargas grandes (restaurar backup, cronograma base)
+
+   Por que agrupado por segmento: cada pessoa que abre o painel lê ~15 documentos em vez de milhares (a cota
+   gratuita do Firestore conta leituras por documento). Cada apontamento é gravado no SEU campo
+   (itens.<id>), então duas pessoas lançando ao mesmo tempo no mesmo segmento não se atrapalham. */
+import { db } from "./firebase-init.js";
+import { refControle, refColecao, refDoc, atualizarControle, registrarPublicacao } from "./controles.js";
+import {
+  onSnapshot, writeBatch, FieldPath, deleteField, serverTimestamp,
+} from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
+
+export const ID = "estacas";
+const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+// texto estável (campos em ordem alfabética): o Firestore devolve os campos ordenados, o app nem sempre
+const est = (x) => JSON.stringify(x ?? null, (k, v) => (v && typeof v === "object" && !Array.isArray(v)
+  ? Object.fromEntries(Object.keys(v).sort().map((k2) => [k2, v[k2]])) : v));
+const json = (s) => { try { return s ? JSON.parse(s) : null; } catch (e) { console.warn("JSON inválido no Firebase", e); return null; } };
+const segDe = (estacaId) => String(estacaId).split("|")[0];
+const ordem = (a, b) => (a.data + (a.hi || "")).localeCompare(b.data + (b.hi || "")) || String(a.criadoEm || "").localeCompare(String(b.criadoEm || ""));
+
+/* ---------- montagem do estado do app a partir dos documentos ---------- */
+const deCadastro = (docs) => docs.flatMap((d) => d.estacas || []);
+const deApontamentos = (docs) => docs.flatMap((d) => Object.values(d.itens || {})).sort(ordem);
+
+/** Lê tudo (ao vivo) e chama aoMudar(parte) a cada mudança posterior. Resolve com o estado inicial.
+    cronograma = true para quem pode ler a parte restrita (planos e cronograma completo). */
+export function vigiar({ cronograma }, aoMudar) {
+  const partes = {}, prontos = new Set(), paradas = [];
+  const fontes = [
+    ["controle", (cb, erro) => onSnapshot(refControle(ID), (d) => cb(d.exists() ? d.data() : null), erro)],
+    ["cadastro", (cb, erro) => onSnapshot(refColecao(ID, "cadastro"), (s) => cb(s.docs.map((d) => ({ _id: d.id, ...d.data() }))), erro)],
+    ["apontamentos", (cb, erro) => onSnapshot(refColecao(ID, "apontamentos"), (s) => cb(s.docs.map((d) => ({ _id: d.id, ...d.data() }))), erro)],
+    ["campo", (cb, erro) => onSnapshot(refColecao(ID, "campo"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
+  ];
+  if (cronograma) fontes.push(
+    ["planos", (cb, erro) => onSnapshot(refColecao(ID, "planos"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
+    ["cronograma", (cb, erro) => onSnapshot(refColecao(ID, "cronograma"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
+  );
+  return new Promise((ok) => {
+    const erros = {};
+    const terminar = () => { if (prontos.size === fontes.length) ok({ ...montar(partes, cronograma), erros, parar: () => paradas.forEach((f) => f()) }); };
+    for (const [nome, ligar] of fontes) {
+      paradas.push(ligar((valor) => {
+        partes[nome] = valor;
+        if (!prontos.has(nome)) { prontos.add(nome); terminar(); return; }
+        aoMudar?.(nome, montar(partes, cronograma));
+      }, (e) => {
+        console.warn(`Firebase (${nome}):`, e.code || e);
+        erros[nome] = e; partes[nome] = null;
+        if (!prontos.has(nome)) { prontos.add(nome); terminar(); }
+      }));
+    }
+  });
+}
+
+/** Converte os documentos no formato do app (o mesmo do backup JSON). */
+function montar(p, cronograma) {
+  const campo = p.campo || {}, planos = p.planos || {}, cron = p.cronograma || {};
+  const controle = p.controle || null;
+  const base = cronograma ? json(cron.base?.dados) : null;
+  return {
+    controle,
+    temCadastro: !!(p.cadastro && p.cadastro.length),
+    estado: {
+      versao: 1,
+      estacas: p.cadastro && p.cadastro.length ? deCadastro(p.cadastro) : null,
+      apontamentos: deApontamentos(p.apontamentos || []),
+      blocos: clone(campo.blocos?.blocos) || {},
+      itensGrupo: clone(campo.itens?.itens) || {},
+      plano: json(planos.raiz?.dados),
+      planoAtaque: json(planos.ataque?.dados),
+      cronoExtrato: json(cron.extrato?.dados),
+    },
+    // cronograma completo para quem pode; senão o resumo público (sem nomes nem tendência)
+    crono: base || json(controle?.resumo),
+    cronoCompleto: !!base,
+    cronoRef: controle?.resumo_ref || null,
+    planoAtaqueRev00: json(planos.ataque_rev00?.dados),
+  };
+}
+
+/* ---------- gravação por diferença ---------- */
+/** Guarda o último estado gravado/recebido e, a cada salvar(S), grava no Firestore só o que mudou. */
+export function criarSync(estadoInicial) {
+  let base = clone(estadoInicial);
+  let fila = Promise.resolve();
+
+  function operacoes(S) {
+    const ops = [], docsTocados = new Set();
+    const toca = (ref) => { const k = ref.path; if (!docsTocados.has(k)) { docsTocados.add(k); ops.push((b) => b.set(ref, {}, { merge: true })); } };
+    const campo = (ref, ...caminho) => new FieldPath(...caminho);
+
+    // cadastro: um documento por segmento, regravado inteiro quando muda
+    const porSeg = (lista) => { const m = new Map(); for (const e of lista || []) (m.get(e.segmento) || m.set(e.segmento, []).get(e.segmento)).push(e); return m; };
+    const novoCad = porSeg(S.estacas), velhoCad = porSeg(base.estacas);
+    for (const [sg, l] of novoCad) if (est(l) !== est(velhoCad.get(sg)))
+      ops.push((b) => b.set(refDoc(ID, "cadastro", sg), { estacas: l, atualizado_em: serverTimestamp() }));
+    for (const sg of velhoCad.keys()) if (!novoCad.has(sg)) ops.push((b) => b.delete(refDoc(ID, "cadastro", sg)));
+
+    // apontamentos: cada um no seu campo itens.<id> do documento do segmento
+    const mapa = (l) => new Map((l || []).map((a) => [a.id, a]));
+    const na = mapa(S.apontamentos), va = mapa(base.apontamentos);
+    for (const [id, a] of na) if (est(a) !== est(va.get(id))) {
+      const ref = refDoc(ID, "apontamentos", segDe(a.estacaId)); toca(ref);
+      ops.push((b) => b.update(ref, campo(ref, "itens", id), clone(a)));
+    }
+    for (const [id, a] of va) if (!na.has(id)) {
+      const ref = refDoc(ID, "apontamentos", segDe(a.estacaId)); toca(ref);
+      ops.push((b) => b.update(ref, campo(ref, "itens", id), deleteField()));
+    }
+
+    // blocos das raiz e provas de carga: cada chave no seu campo
+    const porChave = (doc, nomeCampo, novo, velho) => {
+      const ref = refDoc(ID, "campo", doc);
+      for (const k of new Set([...Object.keys(novo || {}), ...Object.keys(velho || {})])) {
+        const n = novo?.[k], v = velho?.[k];
+        if (est(n) === est(v)) continue;
+        toca(ref);
+        ops.push((b) => b.update(ref, campo(ref, nomeCampo, k), n === undefined ? deleteField() : clone(n)));
+      }
+    };
+    porChave("blocos", "blocos", S.blocos, base.blocos);
+    porChave("itens", "itens", S.itensGrupo, base.itensGrupo);
+
+    // planos e extrato do cronograma: documento inteiro (JSON), apagado quando some
+    const inteiro = (col, doc, novo, velho) => {
+      if (est(novo) === est(velho)) return;
+      const ref = refDoc(ID, col, doc);
+      ops.push((b) => (novo == null ? b.delete(ref) : b.set(ref, { dados: JSON.stringify(novo), atualizado_em: serverTimestamp() })));
+    };
+    inteiro("planos", "raiz", S.plano, base.plano);
+    inteiro("planos", "ataque", S.planoAtaque, base.planoAtaque);
+    inteiro("cronograma", "extrato", S.cronoExtrato, base.cronoExtrato);
+    return ops;
+  }
+
+  async function gravar(S) {
+    const ops = operacoes(S);
+    if (!ops.length) return 0;
+    const alvo = clone({ estacas: S.estacas, apontamentos: S.apontamentos, blocos: S.blocos, itensGrupo: S.itensGrupo,
+      plano: S.plano, planoAtaque: S.planoAtaque, cronoExtrato: S.cronoExtrato });
+    // lotes de até 450 operações (limite do Firestore: 500); as "set merge" de criação vêm antes das "update"
+    for (let i = 0; i < ops.length; i += 450) {
+      const b = writeBatch(db);
+      ops.slice(i, i + 450).forEach((f) => f(b));
+      await b.commit();
+    }
+    base = alvo;
+    await atualizarControle(ID, { nome: "Controle de estacas", schema: 1 });
+    return ops.length;
+  }
+
+  return {
+    /** Grava as diferenças em relação ao último estado gravado (em fila: uma gravação por vez). */
+    salvar(S) { const p = fila.then(() => gravar(S)); fila = p.catch(() => {}); return p; },
+    /** Alguém mudou o banco: atualiza a referência para não desfazer a mudança na próxima gravação. */
+    receber(parte) { for (const k of Object.keys(parte)) base[k] = clone(parte[k]); },
+  };
+}
+
+/* ---------- cronograma ---------- */
+/** Versão pública do cronograma: só o necessário para o avanço ponderado e o previsto da baseline
+    (pesos e datas da baseline). Sem nomes de atividades, sem tendência. */
+export function resumoPublico(crono) {
+  const ativ = (o, comIni) => o && ({ id: o.id, peso: o.peso, bl_fim: o.bl_fim, ...(comIni ? { bl_ini: o.bl_ini } : {}) });
+  return {
+    publico: true,
+    grupos: (crono?.grupos || []).map((g) => ({
+      grupo: g.grupo, categoria: g.categoria, peso_total: g.peso_total, peso_original: g.peso_original,
+      estacas: g.estacas, bl_ini: g.bl_ini, bl_fim: g.bl_fim,
+      arrasamento: ativ(g.arrasamento, true),
+      execucao: g.execucao ? { id: g.execucao.id, bl_ini: g.execucao.bl_ini, bl_fim: g.execucao.bl_fim } : null,
+      extras: (g.extras || []).map((x) => ({ ...ativ(x), nome: /prova/i.test(x.nome || "") ? "Prova de carga" : "Cura do concreto do bloco" })),
+      ...(g.etapas ? { etapas: g.etapas.map((e) => ({ id: e.id, chave: e.chave, peso: e.peso, bl_ini: e.bl_ini, bl_fim: e.bl_fim })) } : {}),
+    })),
+  };
+}
+/** Grava o resumo público se ele mudou (chamado por quem edita, com o cronograma já com o extrato aplicado). */
+export async function publicarResumoSePreciso(controle, crono, ref) {
+  const novo = JSON.stringify(resumoPublico(crono));
+  if (controle?.resumo === novo && controle?.resumo_ref === ref) return false;
+  await atualizarControle(ID, { nome: "Controle de estacas", schema: 1, resumo: novo, resumo_ref: ref || null });
+  return true;
+}
+/** Publica o cronograma base (associação estaca × atividades). */
+export async function publicarCronogramaBase(crono, fonte) {
+  const b = writeBatch(db);
+  b.set(refDoc(ID, "cronograma", "base"), { dados: JSON.stringify(crono), fonte: fonte || null, atualizado_em: serverTimestamp() });
+  await b.commit();
+  await registrarPublicacao(ID, { tipo: "cronograma base", quantidade: crono?.grupos?.length || 0, arquivos: [fonte || null] });
+}
+/** Plano de ataque original (PDF REV00), para o botão "Restaurar plano do PDF". */
+export async function publicarAtaqueRev00(plano) {
+  const b = writeBatch(db);
+  b.set(refDoc(ID, "planos", "ataque_rev00"), { dados: JSON.stringify(plano), atualizado_em: serverTimestamp() });
+  await b.commit();
+}
+export const registrar = (dados) => registrarPublicacao(ID, dados);

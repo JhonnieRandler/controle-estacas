@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de Estacas</title>
+<!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
+     (força o navegador a baixar a versão nova em vez de usar a do cache) -->
+<script type="importmap">{"imports":{
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.04c",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.04c",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.04c",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.04c"}}</script>
+<link rel="stylesheet" href="css/app.css?v=2026.12.04c">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
+</head>
+<!-- Página única. Painel, 3D, Estacas, Apontamentos e relatório são públicos; quem entra com a conta Google
+     e tem acesso (coleção acessos, a mesma do Controle de Dragagem) vê também a Programação semanal e a
+     Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
+<body>
+<div id="carregando" class="carregando">Carregando dados…</div>
+<header>
+  <h1>Avanço de Estacas <small>· Laje Estaqueada · Terminal de Contêineres</small></h1>
+  <nav id="nav">
+    <button data-tab="painel" class="on">Painel</button>
+    <button data-tab="semana" class="so-cron">Programação semanal</button>
+    <button data-tab="sim" class="so-cron">Simulação</button>
+    <button data-tab="v3d">3D</button>
+    <button data-tab="estacas">Estacas</button>
+    <button data-tab="lanc">Apontamentos</button>
+    <button data-tab="dados">Dados / Exportar</button>
+  </nav>
+  <div id="conta" class="conta"></div>
+</header>
+
+<main>
+  <!-- PAINEL -->
+  <section id="tab-painel" class="tab on">
+    <div class="filters seg-tabs">
+      <div class="seg-group" id="p-area"><button data-v="" class="on">Toda a laje</button><button data-v="conv">Laje convencional</button><button data-v="exp">Expansão da laje</button></div>
+      <div class="seg-group" id="p-disc"><button data-v="" class="on">Todas as estacas</button><button data-v="RAIZ">Estaca raiz</button><button data-v="1016">Ø1016</button><button data-v="1219">Ø1219</button></div>
+      <label class="muted">Segmento <select id="p-seg" class="sel-seg"></select></label>
+      <button class="btn" id="b-relatorio" style="margin-left:auto" title="Folha 16:9 com o resumo do recorte, para prints e apresentações">Modo relatório</button>
+    </div>
+    <div class="grid kpis" id="kpis"></div>
+    <div class="card planta-card" style="margin-top:12px">
+      <div class="planta-topo"><h2>Planta de estaqueamento – avanço</h2>
+        <div class="planta-ctl"><span class="muted">Roda: zoom · arrastar: mover · botão direito + arrastar: girar</span>
+          <button class="btn sec sm" id="mapa-esq" title="Girar 90° no sentido anti-horário">⟲ 90°</button><span class="muted" id="mapa-rot" style="min-width:34px;text-align:center">0°</span><button class="btn sec sm" id="mapa-dir" title="Girar 90° no sentido horário">⟳ 90°</button><button class="btn sec sm" id="mapa-zero" title="Voltar à posição original">0°</button>
+          <button class="btn sec sm" id="mapa-reset">Ver tudo</button></div></div>
+      <div id="mapa-svg"></div>
+    </div>
+    <div class="grid three" style="margin-top:12px">
+      <div class="card"><h2>Avanço por segmento</h2><div id="prog-seg"></div></div>
+      <div class="card"><h2>Avanço por disciplina</h2><div id="prog-tipo"></div></div>
+      <div class="card"><h2>Avanço por etapa</h2><div id="prog-etapa"></div></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h2>Produtividade por etapa</h2><div class="scroll" id="produt"></div></div>
+  </section>
+
+  <!-- PROGRAMAÇÃO SEMANAL -->
+  <section id="tab-semana" class="tab">
+    <div class="filters seg-tabs">
+      <div class="seg-group" id="s-area"><button data-v="" class="on">Toda a laje</button><button data-v="conv">Laje convencional</button><button data-v="exp">Expansão da laje</button></div>
+      <div class="seg-group" id="s-disc"><button data-v="" class="on">Todas as estacas</button><button data-v="RAIZ">Estaca raiz</button><button data-v="1016">Ø1016</button><button data-v="1219">Ø1219</button></div>
+    </div>
+    <div class="grid two-eq">
+      <div class="card"><h2>Estacas por semana</h2>
+        <p class="muted" style="margin:0 0 8px;font-size:12px">Quantidade de estacas previstas em cada semana; cada estaca é contada uma única vez por coluna. Clique numa semana para ver as estacas.</p>
+        <div class="scroll" style="max-height:62vh"><table id="t-semanas"></table></div></div>
+      <div class="card">
+        <div class="sem-nav"><button class="btn sec sm" id="sem-ant">◀</button><h2 id="sem-tit" style="margin:0"></h2><button class="btn sec sm" id="sem-prox">▶</button><button class="btn sec sm" id="sem-hoje">Semana atual</button></div>
+        <div id="sem-det"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SIMULAÇÃO -->
+  <section id="tab-sim" class="tab">
+    <div class="filters seg-tabs">
+      <div class="seg-group" id="sim-area"><button data-v="" class="on">Toda a laje</button><button data-v="conv">Laje convencional</button><button data-v="exp">Expansão da laje</button></div>
+      <div class="seg-group" id="sim-disc"><button data-v="" class="on">Todas as estacas</button><button data-v="RAIZ">Estaca raiz</button><button data-v="1016">Ø1016</button><button data-v="1219">Ø1219</button></div>
+      <label class="muted">Segmento <select id="sim-seg" class="sel-seg"></select></label>
+    </div>
+    <div class="card sim-ctl">
+      <div class="sim-linha">
+        <label class="muted">Sequência <select id="sim-a"><option value="bl">Baseline (cronograma)</option><option value="td" selected>Tendência (cronograma 14/11)</option><option value="pl">Plano de ação</option><option value="real">Realizado (apontamentos)</option></select></label>
+        <label class="muted">Comparar com <select id="sim-b"><option value="">— nenhuma —</option><option value="bl">Baseline (cronograma)</option><option value="td">Tendência (cronograma 14/11)</option><option value="pl" selected>Plano de ação</option><option value="real">Realizado (apontamentos)</option></select></label>
+        <label class="muted sim-chk"><input type="checkbox" id="sim-ordem"> Numerar a ordem de execução</label>
+        <button class="btn sec sm" id="sim-reset">Ver tudo</button>
+      </div>
+      <div class="sim-linha">
+        <button class="btn" id="sim-play">▶ Reproduzir</button>
+        <button class="btn sec sm" id="sim-ini" title="Voltar ao início">⏮</button>
+        <button class="btn sec sm" id="sim-ant" title="Voltar 7 dias">−7 d</button>
+        <input type="range" id="sim-slider" min="0" max="100" value="0" step="1">
+        <button class="btn sec sm" id="sim-prox" title="Avançar 7 dias">+7 d</button>
+        <button class="btn sec sm" id="sim-fim" title="Ir ao fim">⏭</button>
+        <button class="btn sec sm" id="sim-hoje">Hoje</button>
+        <label class="muted">Velocidade <select id="sim-vel"><option value="1">1 dia/s</option><option value="2" selected>2 dias/s</option><option value="4">4 dias/s</option><option value="7">1 semana/s</option></select></label>
+      </div>
+      <div class="sim-linha">
+        <b id="sim-data" class="sim-data"></b><span id="sim-folha" class="pill bas"></span>
+        <span class="sim-leg"><span><i class="lg" style="background:#e6eaef;border:1px solid #b8c2cc"></i>A executar</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:#9fd3b4"></i>Projeção (tons claros)</span><span><i class="lg" style="background:#fff;border:1px dashed #8a96a3"></i>Sem data na sequência</span>
+          <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span></span>
+      </div>
+    </div>
+    <div id="sim-paineis" class="grid" style="margin-top:12px"></div>
+    <div class="card" style="margin-top:12px"><h2>Plano de ação usado na simulação</h2>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Metálicas: plano de ataque por semanas (inicialmente o <b>WSF3_PLANO_ATAQUE_REV00</b>, 44 estacas do 01A e do 01B). Estacas raiz sem linha neste plano usam o plano de ação das raiz (aba Dados). Para testar um plano novo, baixe a planilha, preencha a coluna <b>Semana</b> (ou <b>Inicio</b>/<b>Fim</b>) e importe. Clique numa semana para ir até ela na animação.</p>
+      <div class="filters">
+        <label class="muted so-editor">Início da semana 01 <input type="date" id="sim-inicio"></label>
+        <button class="btn sec sm" id="sim-modelo">Baixar planilha do plano (.xlsx)</button>
+        <button class="btn sm so-editor" id="sim-importar">Importar plano (.xlsx / .csv)</button>
+        <input type="file" id="i-ataque" accept=".xlsx,.xls,.csv,.txt" hidden>
+        <button class="btn sec sm so-editor" id="sim-restaurar">Restaurar plano do PDF (REV00)</button>
+      </div>
+      <div class="proj-box so-editor">
+        <div class="filters" style="margin:0">
+          <label class="muted sim-chk"><input type="checkbox" id="proj-ativo"> Projetar as metálicas fora do plano pela produtividade do plano</label>
+          <label class="muted">Balsas depois do plano <select id="proj-balsas"><option value="">como na última semana</option><option value="1">1 balsa</option><option value="2">2 balsas</option><option value="3">3 balsas</option></select></label>
+          <label class="muted">Produtividade <input type="number" id="proj-prod" step="0.1" min="0.1" style="width:80px"> estacas/semana</label>
+          <button class="btn sec sm" id="proj-auto">Usar a do plano</button>
+        </div>
+        <div id="proj-info"></div>
+      </div>
+      <p id="sim-plano-info" style="margin:4px 0 8px;font-size:13px"></p>
+      <div class="scroll" style="max-height:45vh"><table id="t-ataque"></table></div>
+    </div>
+  </section>
+
+  <!-- 3D -->
+  <section id="tab-v3d" class="tab">
+    <div class="filters">
+      <label class="muted">Segmento <select id="d3-seg" class="sel-seg"></select></label>
+      <label class="muted">Cor <select id="d3-cor"><option value="status">Por status</option><option value="tipo">Por tipo</option></select></label>
+      <label class="muted">Exagero vertical <select id="d3-exag"><option value="1">1×</option><option value="2">2×</option><option value="0.5">0,5×</option></select></label>
+      <label class="muted"><input type="checkbox" id="d3-agua" checked> Nível d'água (EL. 0,00)</label>
+      <label class="muted"><input type="checkbox" id="d3-folh"> Topo do folhelho (EL. −19,90)</label>
+      <button class="btn sec sm" id="d3-top">Vista de cima</button>
+      <button class="btn sec sm" id="d3-iso">Vista 3D</button>
+    </div>
+    <div id="v3d-wrap">
+      <div id="v3d-tip"></div>
+      <div id="v3d-legend"></div>
+      <div id="v3d-help">Arrastar: girar · Botão direito / Shift+arrastar: mover · Roda: zoom · Clique na estaca: abrir</div>
+      <div id="v3d-msg">Não foi possível carregar o 3D (é necessário internet na primeira abertura para baixar a biblioteca Three.js).</div>
+    </div>
+  </section>
+
+  <!-- ESTACAS -->
+  <section id="tab-estacas" class="tab">
+    <div class="card">
+      <div class="filters">
+        <input id="f-busca" placeholder="Buscar estaca ou eixo..." style="width:170px">
+        <select id="f-seg" class="sel-seg"></select>
+        <select id="f-tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Metálica Ø1016</option><option value="1219">Metálica Ø1219</option></select>
+        <select id="f-status"><option value="">Todos os status</option><option>Não iniciada</option><option>Em execução</option><option>Concluída</option></select>
+        <span class="muted" id="f-count"></span>
+      </div>
+      <div class="scroll"><table id="t-estacas"></table></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h2>Blocos das estacas raiz</h2>
+      <p class="muted" style="margin-top:0">O bloco é arrasado de uma vez, depois que todas as suas estacas foram injetadas e curadas (cura automática de 3 dias após a injeção). Em seguida vêm a forma, a armadura e concretagem do bloco; a cura do bloco (3 dias) é contada automaticamente após a concretagem. Informe a data de conclusão de cada etapa — cada uma só libera depois da anterior. Pesos conforme as atividades do bloco no cronograma.</p>
+      <div class="scroll" style="max-height:55vh"><table id="t-blocos"></table></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h2>Provas de carga das estacas metálicas</h2>
+      <p class="muted" style="margin-top:0">As provas de carga têm peso próprio no cronograma e não pertencem a uma estaca só. Informe a data de conclusão para creditar o peso.</p>
+      <div class="scroll" style="max-height:45vh"><table id="t-itens"></table></div>
+    </div>
+  </section>
+
+  <!-- APONTAMENTOS -->
+  <section id="tab-lanc" class="tab">
+    <div class="card">
+      <div class="filters">
+        <label class="muted">De <input type="date" id="l-de"></label>
+        <label class="muted">Até <input type="date" id="l-ate"></label>
+        <input id="l-busca" placeholder="Estaca, equipamento..." style="width:180px">
+        <span class="muted" id="l-count"></span>
+      </div>
+      <div class="scroll"><table id="t-lanc"></table></div>
+    </div>
+  </section>
+
+  <!-- DADOS -->
+  <section id="tab-dados" class="tab">
+    <div class="info" id="fb-status">Os dados ficam no <b>Firebase</b> (projeto otws-csd), os mesmos para todos e atualizados ao vivo. Só quem tem acesso de edição lança apontamentos e importa arquivos.</div>
+    <div class="data-actions">
+      <div class="card"><h2>Exportar para Power BI</h2>
+        <p>Gera um Excel com as tabelas <b>dEstacas</b>, <b>fApontamentos</b>, <b>dEtapas</b>, <b>dCalendario</b>, <b>dCronograma</b>, <b>fItensGrupo</b>, <b>fBlocosRaiz</b> e <b>fCurvas</b> (baseline × tendência × realizado, ponderado pelos pesos do cronograma), prontas para o Power BI.</p>
+        <button class="btn" id="b-xlsx">Exportar Excel (.xlsx)</button>
+      </div>
+      <div class="card so-cron"><h2>Backup</h2>
+        <p>Baixa uma cópia de todos os dados (cadastro, apontamentos, blocos e planos) num arquivo JSON. <span class="so-editor">Restaurar grava o arquivo no Firebase e <b>substitui os dados de todos</b>.</span></p>
+        <button class="btn" id="b-bkp">Baixar backup</button>
+        <button class="btn sec so-editor" id="b-rest">Restaurar backup no Firebase</button>
+        <input type="file" id="i-rest" accept=".json" hidden>
+      </div>
+      <div class="card so-editor"><h2>Importar / atualizar estacas (CSV)</h2>
+        <p>Use quando o projeto de um segmento for revisado. Mesmo formato de <code>dados/estacas_todos_segmentos.csv</code> (separador <b>;</b>). Estacas com o mesmo segmento + nome são atualizadas sem perder apontamentos. Ao importar um segmento, você pode remover as estacas do básico que não existirem no novo arquivo.</p>
+        <button class="btn sec" id="b-csv">Importar CSV</button>
+        <input type="file" id="i-csv" accept=".csv,.txt" hidden>
+      </div>
+      <div class="card so-editor"><h2>Cronograma (extrato)</h2>
+        <p>Suba um extrato novo sempre que o cronograma for atualizado: o mesmo formato do <i>Extrato Cronograma</i> (Activity ID, BL Project Start/Finish, Start, Finish, Budgeted Nonlabor Units) ou só o <b>ID</b> com as datas de <b>Início/Fim</b> da tendência. As atividades são reconhecidas pelo ID; tendências, programação semanal, simulação e ordem de execução são recalculadas.</p>
+        <button class="btn sec" id="b-crono">Importar extrato (.xlsx / .csv)</button>
+        <button class="btn danger sm" id="b-crono-orig" style="display:none">Voltar ao extrato 14/11</button>
+        <input type="file" id="i-crono" accept=".xlsx,.xls,.csv,.txt" hidden>
+        <p id="crono-info" style="margin-top:8px"></p>
+      </div>
+      <div class="card so-editor"><h2>Plano de ação das estacas raiz</h2>
+        <p>Usado na aba Programação semanal. Importe a planilha do plano (modelo "sequ raiz": colunas <b>Estaca</b> / <b>Data</b> / <b>Comentários</b>, uma por equipamento). Substitui o plano atual; os apontamentos não mudam.</p>
+        <button class="btn sec" id="b-plano">Importar plano (.xlsx)</button>
+        <input type="file" id="i-plano" accept=".xlsx,.xls" hidden>
+        <p id="plano-info" style="margin-top:8px"></p>
+      </div>
+      <div class="card"><h2>Resumo</h2><div id="resumo-dados" class="muted"></div>
+      </div>
+      <div class="card so-editor"><h2>Cronograma base (Firebase)</h2>
+        <p>Associação estaca × atividades do cronograma, com pesos e datas (gerada a partir do extrato do P6). Fica restrita a quem vê o cronograma; o público recebe só um resumo sem nomes nem tendência. Use para a carga inicial ou quando a associação for refeita: arquivo <code>cronograma_base_estacas.json</code>.</p>
+        <button class="btn sec" id="b-crono-base">Publicar cronograma base (.json)</button>
+        <input type="file" id="i-crono-base" accept=".json" hidden>
+        <p id="crono-base-info" style="margin-top:8px" class="muted"></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="rel" class="rel" hidden>
+  <div class="rel-bar">
+    <b>Modo relatório</b>
+    <label>Área <select id="rel-area"><option value="">Toda a laje</option><option value="conv">Laje convencional</option><option value="exp">Expansão da laje</option></select></label>
+    <label>Disciplina <select id="rel-disc"><option value="">Todas as estacas</option><option value="RAIZ">Estaca raiz</option><option value="1016">Ø1016</option><option value="1219">Ø1219</option></select></label>
+    <label>Segmento <select id="rel-seg"></select></label>
+    <label>Produção <select id="rel-per"><option value="7">Últimos 7 dias</option><option value="sem">Semana atual</option><option value="semAnt">Semana anterior</option><option value="mes">Mês atual</option><option value="mesAnt">Mês anterior</option><option value="tudo">Desde o início</option><option value="pers">Personalizado</option></select></label>
+    <label>de <input type="date" id="rel-de"></label><label>até <input type="date" id="rel-ate"></label>
+    <span class="esp"></span>
+    <button class="btn sec sm" id="rel-png">Baixar imagem (PNG)</button>
+    <button class="btn sec sm" id="rel-imprimir">Imprimir / PDF</button>
+    <button class="btn sm" id="rel-fechar">Fechar (Esc)</button>
+  </div>
+  <div class="rel-palco" id="rel-palco"><div class="rel-folha" id="rel-folha"></div></div>
+</div>
+<dialog id="dlg">
+  <div class="dlg-h"><h3 id="dlg-t"></h3><button class="btn sec sm" id="dlg-x">Fechar</button></div>
+  <div class="dlg-b" id="dlg-b"></div>
+</dialog>
+<div class="toast" id="toast"></div>
+<script type="module" src="js/iniciar.js?v=2026.12.04c"></script>
+</body>
+</html>
