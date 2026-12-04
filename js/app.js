@@ -371,10 +371,25 @@ $("#nav").addEventListener("click", ev=>{
 
 /* ===================== RENDER ===================== */
 let C;
+// linha de status no cabeçalho (como no Controle de Dragagem): origem dos dados e último lançamento
+function renderFonte(){
+  const ult = S.apontamentos.map(a=>a.alteradoEm || a.criadoEm || "").filter(Boolean).sort().pop();
+  const quando = ult ? new Date(ult) : null;
+  const txt = [FBD.temCadastro ? "Firebase" : "Cadastro original (nada publicado no Firebase)",
+    `${S.estacas.length} estacas`, `${S.apontamentos.length} apontamentos`,
+    quando && !isNaN(quando) ? `último lançamento em ${quando.toLocaleDateString("pt-BR")}, ${quando.toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})}` : ""].filter(Boolean).join(" · ");
+  $("#fonte").textContent = txt;
+}
+// tema claro/escuro: a mesma preferência do Controle de Dragagem (mesma chave, mesmo endereço)
+$("#btnTema").onclick = () => {
+  const el = document.documentElement, escuro = el.dataset.theme ? el.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+  el.dataset.theme = escuro ? "light" : "dark";
+  try { localStorage.setItem("dragagem.tema", el.dataset.theme); } catch(e){}
+};
 function render(){
   C = calcular();
   preencherSegmentos();
-  renderPainel(); renderEstacas(); renderBlocos(); renderItens(); renderLanc(); renderDados();
+  renderFonte(); renderPainel(); renderEstacas(); renderBlocos(); renderItens(); renderLanc(); renderDados();
   if (abaAtual==="semana") renderSemana();
   if (abaAtual==="sim") renderSim(); else pararSim();
   if (abaAtual==="v3d") V3D.mostrar(); else V3D.sujo = true;
@@ -935,6 +950,7 @@ $("#sem-det").addEventListener("click", ev=>{ const c = ev.target.closest("[data
 
 /* ===================== DETALHE / FORMULÁRIO ===================== */
 function abrirEstaca(id, editar){
+  if (!VE_CRON){ toast("A ficha da estaca é para quem tem acesso — entre com a sua conta."); return; }
   C = calcular();
   const e = estacaPorId(id); if(!e) return;
   const s = C.statusEst[id];

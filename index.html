@@ -7,11 +7,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.04c",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.04c",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.04c",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.04c"}}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.04c">
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.04d",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.04d",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.04d",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.04d"}}</script>
+<!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
+<script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
+<link rel="stylesheet" href="css/app.css?v=2026.12.04d">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -23,27 +25,33 @@
 <body>
 <div id="carregando" class="carregando">Carregando dados…</div>
 <header>
-  <h1>Avanço de Estacas <small>· Laje Estaqueada · Terminal de Contêineres</small></h1>
-  <nav id="nav">
-    <button data-tab="painel" class="on">Painel</button>
-    <button data-tab="semana" class="so-cron">Programação semanal</button>
-    <button data-tab="sim" class="so-cron">Simulação</button>
-    <button data-tab="v3d">3D</button>
-    <button data-tab="estacas">Estacas</button>
-    <button data-tab="lanc">Apontamentos</button>
-    <button data-tab="dados">Dados / Exportar</button>
-  </nav>
-  <div id="conta" class="conta"></div>
+  <div>
+    <h1>Controle de Estacas — Consórcio Santa Dulce</h1>
+    <div class="src" id="fonte">—</div>
+  </div>
+  <div class="topo-acoes">
+    <button class="btn" id="b-relatorio" title="Folha 16:9 com o resumo do recorte do Painel, para prints e apresentações">Relatório</button>
+    <button class="btn" id="btnTema" title="Alternar tema claro / escuro (vale também no Controle de Dragagem)">Tema</button>
+    <span class="conta" id="conta"></span>
+  </div>
 </header>
 
 <main>
+  <nav class="abas" id="nav">
+    <button data-tab="painel" class="on">Painel</button>
+    <button data-tab="semana" class="so-cron">Programação semanal</button>
+    <button data-tab="sim" class="so-cron">Simulação</button>
+    <button data-tab="v3d" class="so-cron">3D</button>
+    <button data-tab="estacas" class="so-cron">Estacas</button>
+    <button data-tab="lanc" class="so-cron">Apontamentos</button>
+    <button data-tab="dados" class="so-cron">Dados / Exportar</button>
+  </nav>
   <!-- PAINEL -->
   <section id="tab-painel" class="tab on">
     <div class="filters seg-tabs">
       <div class="seg-group" id="p-area"><button data-v="" class="on">Toda a laje</button><button data-v="conv">Laje convencional</button><button data-v="exp">Expansão da laje</button></div>
       <div class="seg-group" id="p-disc"><button data-v="" class="on">Todas as estacas</button><button data-v="RAIZ">Estaca raiz</button><button data-v="1016">Ø1016</button><button data-v="1219">Ø1219</button></div>
       <label class="muted">Segmento <select id="p-seg" class="sel-seg"></select></label>
-      <button class="btn" id="b-relatorio" style="margin-left:auto" title="Folha 16:9 com o resumo do recorte, para prints e apresentações">Modo relatório</button>
     </div>
     <div class="grid kpis" id="kpis"></div>
     <div class="card planta-card" style="margin-top:12px">
@@ -250,6 +258,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.04c"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.04d"></script>
 </body>
 </html>
