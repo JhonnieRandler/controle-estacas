@@ -7,13 +7,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.08c",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.08c",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.08c",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.08c"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.08d",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.08d",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.08d",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.08d"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.08c">
+<link rel="stylesheet" href="css/app.css?v=2026.12.08d">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -24,7 +24,7 @@
      Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.08c"></script>
+<script src="js/esqueleto.js?v=2026.12.08d"></script>
 <header>
   <div>
     <h1>Controle de Estacas — Consórcio Santa Dulce</h1>
@@ -99,6 +99,7 @@
         <label class="muted">Sequência <select id="sim-a"><option value="bl">Baseline (cronograma)</option><option value="td" selected>Tendência (cronograma 14/11)</option><option value="pl">Plano de ação</option><option value="real">Realizado (apontamentos)</option></select></label>
         <label class="muted">Comparar com <select id="sim-b"><option value="">— nenhuma —</option><option value="bl">Baseline (cronograma)</option><option value="td">Tendência (cronograma 14/11)</option><option value="pl" selected>Plano de ação</option><option value="real">Realizado (apontamentos)</option></select></label>
         <label class="muted sim-chk"><input type="checkbox" id="sim-ordem"> Numerar a ordem de execução</label>
+        <span class="sim-giro"><button class="btn sec sm" id="sim-esq" title="Girar 90° no sentido anti-horário (ou botão direito + arrastar na planta)">⟲ 90°</button><span class="muted" id="sim-rot" style="min-width:34px;text-align:center">0°</span><button class="btn sec sm" id="sim-dir" title="Girar 90° no sentido horário (ou botão direito + arrastar na planta)">⟳ 90°</button><button class="btn sec sm" id="sim-zero" title="Voltar à posição original">0°</button></span>
         <button class="btn sec sm" id="sim-reset">Ver tudo</button>
       </div>
       <div class="sim-linha">
@@ -259,6 +260,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.08c"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.08d"></script>
 </body>
 </html>

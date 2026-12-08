@@ -346,3 +346,6 @@ body.pronto main{animation:skEntra .35s ease-out}
 .contaPedido label .sub{display:inline;margin:0;font-weight:400}
 .pedEstado{font-size:13px;margin:0 0 10px}.pedEstado.pend{color:#8a6400}.pedEstado.ok{color:var(--ok)}.pedEstado.rec{color:var(--bad)}
 
+
+/* giro da planta na simulação */
+.sim-giro{display:inline-flex;gap:4px;align-items:center}

@@ -1425,7 +1425,8 @@ if (S.planoAtaque && PLANO_ATAQUE_SEED && /PLANO_ATAQUE_REV00/.test(S.planoAtaqu
   S.planoAtaque.fonte = PLANO_ATAQUE_SEED.fonte; salvar();
 }
 if (S.planoAtaque) S.planoAtaque.proj ||= {ativo: true, balsas: null, prod: null};
-const SIM = {t:null, t0:null, t1:null, timer:null, vb:null, base:null, recorte:null, chave:"", J:null, lista:[], fontes:[]};
+const SIM = {t:null, t0:null, t1:null, timer:null, vb:null, base:null, recorte:null, chave:"", J:null, lista:[], fontes:[], rot:0};
+try { SIM.rot = ((+localStorage.getItem("avanco_estacas_rot_sim") || 0) % 360 + 360) % 360; } catch(e){}
 const DIAS_SEM = ["dom","seg","ter","qua","qui","sex","sáb"];
 
 // Janela de uma folha semanal do plano: "03" = semana inteira (seg–sáb); "03.1" = seg–qua; "03.2" = qui–sáb
@@ -1539,13 +1540,14 @@ function estadoSim(w, t){
   return t <= w.fim ? "exe" : "ok";
 }
 
-function renderSim(){
+// soPlanta: só redesenha as plantas (giro), sem recalcular as sequências nem o quadro do plano de ataque
+function renderSim(soPlanta){
   const area = valorSeg("sim-area"), disc = valorSeg("sim-disc"), seg = $("#sim-seg").value;
-  const G = geometriaPlanta(0), P = G.P;
+  const G = geometriaPlanta(SIM.rot), P = G.P;
   const lista = filtraEstacas(area, disc, seg).filter(e=>P.has(e.id));
   const fontes = [$("#sim-a").value, $("#sim-b").value].filter((v, i, a)=>v && a.indexOf(v)===i);
-  SIM.J = janelasSim(); SIM.lista = lista; SIM.fontes = fontes;
-  renderPlanoAtaque();
+  if (!soPlanta || !SIM.J){ SIM.J = janelasSim(); renderPlanoAtaque(); }
+  SIM.lista = lista; SIM.fontes = fontes;
   const wrap = $("#sim-paineis");
   const vazio = msg => { wrap.innerHTML = `<div class="card muted sim-vazio">${msg}</div>`; $("#sim-data").textContent = ""; $("#sim-folha").textContent = ""; SIM.fontes = []; };
   if (!lista.length) return vazio("Nenhuma estaca no recorte selecionado.");
@@ -1559,7 +1561,7 @@ function renderSim(){
   // planta (mesmo desenho do painel)
   const E = estruturaPlanta(lista, P, G), ext = E.ext, temMalha = Object.keys(E.eixos).length > 0;
   const estrutura = desenhoEstrutura(E, ext, temMalha) + desenhoNorteEscala(G, ext, temMalha);
-  SIM.recorte = caixaRecorte(ext, temMalha);
+  SIM.recorte = caixaRecorte(ext, temMalha, G.rot);
   const f = n => n.toFixed(2), raio = {RAIZ:0.55, "1016":1.0, "1219":1.15};
   const corTp = {RAIZ:"#3b7dd8", "1016":"#e08a3c", "1219":"#6b4fbb"};
   const numerar = $("#sim-ordem").checked;
@@ -1646,7 +1648,8 @@ function enquadrarSim(forcar){
   let {x, y, w, h} = SIM.recorte;
   if (w / h < ar){ const nw = h * ar; x -= (nw - w) / 2; w = nw; } else { const nh = w / ar; y -= (nh - h) / 2; h = nh; }
   const chave = JSON.stringify(SIM.recorte) + "|" + ar.toFixed(3);
-  if (forcar || !SIM.vb || SIM.chave !== chave){ SIM.vb = {x, y, w, h}; SIM.chave = chave; }
+  if (SIM.manterVista && SIM.vb && !forcar) SIM.chave = chave;   // giro com zoom: a vista já foi girada junto
+  else if (forcar || !SIM.vb || SIM.chave !== chave){ SIM.vb = {x, y, w, h}; SIM.chave = chave; }
   SIM.base = {x, y, w, h};
   aplicaVbSim();
 }
@@ -1676,6 +1679,41 @@ function ligarZoomSim(){
   });
 }
 $("#sim-reset").onclick = () => enquadrarSim(true);
+// Girar (como no painel): botão direito + arrastar (gruda nos múltiplos de 90°) ou botões de 90°
+function girarSim(novo, manter){
+  novo = ((Math.round(novo*10)/10 % 360) + 360) % 360;
+  const d = (novo - SIM.rot)*Math.PI/180;
+  if (manter && SIM.vb){   // com zoom: o ponto no centro da tela continua no centro
+    const cx = SIM.vb.x + SIM.vb.w/2, cy = SIM.vb.y + SIM.vb.h/2, ca = Math.cos(d), sa = Math.sin(d);
+    SIM.vb = {...SIM.vb, x: cx*ca - cy*sa - SIM.vb.w/2, y: cx*sa + cy*ca - SIM.vb.h/2};
+  }
+  SIM.rot = novo; SIM.manterVista = !!manter;
+  try { localStorage.setItem("avanco_estacas_rot_sim", String(novo)); } catch(e){}
+  $("#sim-rot").textContent = `${Math.round(novo)}°`;
+  if (SIM.fontes.length) renderSim(true);
+  SIM.manterVista = false;
+}
+const comZoomSim = () => SIM.vb && SIM.base && SIM.vb.w < SIM.base.w*0.98;
+$("#sim-rot").textContent = `${Math.round(SIM.rot)}°`;
+$("#sim-esq").onclick = () => girarSim(Math.round((SIM.rot - 90)/90)*90, comZoomSim());
+$("#sim-dir").onclick = () => girarSim(Math.round((SIM.rot + 90)/90)*90, comZoomSim());
+$("#sim-zero").onclick = () => girarSim(0, false);
+$("#sim-paineis").addEventListener("contextmenu", ev=>{ if (ev.target.closest(".sim-svg")) ev.preventDefault(); });
+$("#sim-paineis").addEventListener("pointerdown", ev=>{
+  const svg = ev.target.closest(".sim-svg"); if (ev.button !== 2 || !svg) return;
+  ev.preventDefault();
+  const r = svg.getBoundingClientRect(), cx = r.left + r.width/2, cy = r.top + r.height/2;
+  const ang = e2 => Math.atan2(e2.clientY - cy, e2.clientX - cx)*180/Math.PI;
+  const g = {a0: ang(ev), rot0: SIM.rot, zoom: comZoomSim(), pend: null};
+  document.body.style.cursor = "grabbing";
+  const mover = e2 => {
+    let alvo = g.rot0 + (ang(e2) - g.a0); const m = Math.round(alvo/90)*90; if (Math.abs(alvo - m) < 5) alvo = m;
+    if (g.pend == null) requestAnimationFrame(()=>{ girarSim(g.pend, g.zoom); g.pend = null; });
+    g.pend = alvo;
+  };
+  const soltar = () => { window.removeEventListener("pointermove", mover); window.removeEventListener("pointerup", soltar); document.body.style.cursor = ""; };
+  window.addEventListener("pointermove", mover); window.addEventListener("pointerup", soltar);
+});
 // reenquadra quando o quadro muda de tamanho (janela, troca de aba, uma ↔ duas plantas)
 if (window.ResizeObserver) new ResizeObserver(()=>{ if (abaAtual==="sim") enquadrarSim(false); }).observe($("#sim-paineis"));
 else window.addEventListener("resize", ()=>{ if (abaAtual==="sim") enquadrarSim(false); });
