@@ -385,6 +385,7 @@ $("#btnTema").onclick = () => {
   const el = document.documentElement, escuro = el.dataset.theme ? el.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   el.dataset.theme = escuro ? "light" : "dark";
   try { localStorage.setItem("dragagem.tema", el.dataset.theme); } catch(e){}
+  if (V3D.ok) { V3D.fundoDoTema(); V3D.sujo = true; if (abaAtual==="v3d") V3D.mostrar(); }
 };
 function render(){
   C = calcular();
@@ -581,7 +582,16 @@ function estruturaPlanta(es, P, G = geometriaPlanta()){
   return {eixos, linhas, segBox, blocos, segAB, blocosAB, ext, G};
 }
 // desenho comum das plantas (painel e simulação): lajes, malha, nomes dos segmentos, blocos das raiz
-function desenhoEstrutura(E, ext, temMalha){
+// Paletas da planta. No Painel e na Simulação as cores vêm do tema (variáveis --pl-* em css/app.css, claras ou
+// escuras); no Relatório (folha 16:9, PNG/PDF) a paleta é fixa e clara, porque a imagem não enxerga o tema.
+const PAL_CLARO = {papel:"#fdfdfb", seg:"#eef2f7", segL:"#8a9bb4", exp:"#f4efe4", expL:"#b89b62", malha:"#9aa7bb",
+  rotFundo:"#ffffff", rotLinha:"#55627a", tinta:"#2b3647", nomeSeg:"#0b1d51", nomeExp:"#7a5d22",
+  bloco:"#3b7dd8", blocoTxt:"#2c5fa8", arr:"#fff0c2", conc:"#d9efe1", cura:"#bfe3cc", naoIni:"#c5ccd6"};
+const PAL_TEMA = Object.fromEntries(Object.keys(PAL_CLARO).map(k=>[k, `var(--pl-${k})`]));
+// estilo inline (aceita var(); atributo de apresentação nem sempre aceita)
+const pinta = (fill, stroke) => `style="fill:${fill}${stroke ? ";stroke:" + stroke : ""}"`;
+// desenho comum das plantas (painel, simulação e relatório): lajes, malha, nomes dos segmentos, blocos das raiz
+function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA){
   const f = n => n.toFixed(2);
   let o = "";
   // lajes (contorno por segmento presente no recorte)
@@ -594,11 +604,11 @@ function desenhoEstrutura(E, ext, temMalha){
   const poli = (a0, a1, b0, b1) => [G.deAB(a0,b0), G.deAB(a1,b0), G.deAB(a1,b1), G.deAB(a0,b1)].map(q=>`${f(q.x)},${f(q.y)}`).join(" ");
   for (const [sg,b] of Object.entries(E.segAB).sort((a,b)=>ordSeg(a[0],b[0]))){
     const exp = sg==="04", pad = 2.6;
-    o += `<polygon points="${poli(b.a0-pad, b.a1+pad, b.b0-pad, b.b1+pad)}" stroke-linejoin="round" fill="${exp?"#f4efe4":"#eef2f7"}" stroke="${exp?"#b89b62":"#8a9bb4"}" stroke-width="0.35"/>`;
+    o += `<polygon points="${poli(b.a0-pad, b.a1+pad, b.b0-pad, b.b1+pad)}" stroke-linejoin="round" ${pinta(exp ? pal.exp : pal.seg, exp ? pal.expL : pal.segL)} stroke-width="0.35"/>`;
   }
-  // malha: eixos (números no topo) e linhas (letras à esquerda), todos com a mesma inclinação;
-  const linhaMalha = (p1, p2, pl, rot) => `<line x1="${f(p1.x)}" y1="${f(p1.y)}" x2="${f(p2.x)}" y2="${f(p2.y)}" stroke="#9aa7bb" stroke-width="0.18" stroke-dasharray="1.6 0.8 0.3 0.8"/>`
-    + `<circle cx="${f(pl.x)}" cy="${f(pl.y)}" r="1.9" fill="#fff" stroke="#55627a" stroke-width="0.22"/><text x="${f(pl.x)}" y="${f(pl.y+0.75)}" font-size="2.1" text-anchor="middle" fill="#2b3647">${rot}</text>`;
+  // malha: eixos (números no topo) e linhas (letras à esquerda), todos com a mesma inclinação
+  const linhaMalha = (p1, p2, pl, rot) => `<line x1="${f(p1.x)}" y1="${f(p1.y)}" x2="${f(p2.x)}" y2="${f(p2.y)}" ${pinta("none", pal.malha)} stroke-width="0.18" stroke-dasharray="1.6 0.8 0.3 0.8"/>`
+    + `<circle cx="${f(pl.x)}" cy="${f(pl.y)}" r="1.9" ${pinta(pal.rotFundo, pal.rotLinha)} stroke-width="0.22"/><text x="${f(pl.x)}" y="${f(pl.y+0.75)}" font-size="2.1" text-anchor="middle" ${pinta(pal.tinta)}>${rot}</text>`;
   // os rótulos ficam alinhados numa mesma faixa (topo para os eixos, esquerda para as linhas)
   const todosAB = [...Object.values(E.eixos), ...Object.values(E.linhas)].flat().map(G.paraAB);
   const caixas = Object.values(E.segAB);
@@ -615,24 +625,24 @@ function desenhoEstrutura(E, ext, temMalha){
   for (const [sg,b] of Object.entries(E.segBox)){
     const exp = sg==="04" && Object.keys(E.segBox).length > 1;
     const y = exp ? b.y1+8 : ext.y0-(temMalha?15.5:6), x = (b.x0+b.x1)/2;
-    o += `<text x="${f(x)}" y="${f(y)}" font-size="2.8" font-weight="700" text-anchor="middle" fill="${sg==="04"?"#7a5d22":"#0b1d51"}" letter-spacing="0.3">${esc(nomesSeg[sg]||sg)}</text>`;
+    o += `<text x="${f(x)}" y="${f(y)}" font-size="2.8" font-weight="700" text-anchor="middle" ${pinta(sg==="04" ? pal.nomeExp : pal.nomeSeg)} letter-spacing="0.3">${esc(nomesSeg[sg]||sg)}</text>`;
   }
-  // blocos das estacas raiz
+  // blocos das estacas raiz (cor conforme a etapa do bloco)
   for (const [kb, b] of Object.entries(E.blocosAB)){
-    const cb = C?.blocos?.[kb], fb = !cb ? "none" : cb.datas.CURA_BLOCO ? "#bfe3cc" : cb.datas.ARMCONC ? "#d9efe1" : cb.datas.ARR ? "#fff0c2" : "none";
-    o += `<polygon points="${poli(b.a0-1.1, b.a1+1.1, b.b0-1.1, b.b1+1.1)}" stroke-linejoin="round" fill="${fb}" stroke="#3b7dd8" stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}</title></polygon>`;
+    const cb = C?.blocos?.[kb], fb = !cb ? "none" : cb.datas.CURA_BLOCO ? pal.cura : cb.datas.ARMCONC ? pal.conc : cb.datas.ARR ? pal.arr : "none";
+    o += `<polygon points="${poli(b.a0-1.1, b.a1+1.1, b.b0-1.1, b.b1+1.1)}" stroke-linejoin="round" ${pinta(fb, pal.bloco)} stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}</title></polygon>`;
     const t = G.deAB((b.a0+b.a1)/2, b.b0-1.6);
-    o += `<text x="${f(t.x)}" y="${f(t.y)}" font-size="1.5" font-weight="700" text-anchor="middle" fill="#2c5fa8">${esc(b.nome)}</text>`;
+    o += `<text x="${f(t.x)}" y="${f(t.y)}" font-size="1.5" font-weight="700" text-anchor="middle" ${pinta(pal.blocoTxt)}>${esc(b.nome)}</text>`;
   }
   return o;
 }
-function desenhoNorteEscala(G, ext, temMalha){
+function desenhoNorteEscala(G, ext, temMalha, pal = PAL_TEMA){
   const f = n => n.toFixed(2); let o = "";
   // norte e escala
   const nx = G.norte ? G.norte.x : G.s_, ny = G.norte ? G.norte.y : -G.c, ax = ext.x0-(temMalha?9:3), ay = ext.y1+5, L = 7;
-  o += `<g><line x1="${f(ax-nx*L/2)}" y1="${f(ay-ny*L/2)}" x2="${f(ax+nx*L/2)}" y2="${f(ay+ny*L/2)}" stroke="#2b3647" stroke-width="0.35"/><circle cx="${f(ax+nx*L/2)}" cy="${f(ay+ny*L/2)}" r="0.8" fill="#2b3647"/><text x="${f(ax+nx*L/2+1.6)}" y="${f(ay+ny*L/2+0.9)}" font-size="2.4" font-weight="700" fill="#2b3647">N</text></g>`;
+  o += `<g><line x1="${f(ax-nx*L/2)}" y1="${f(ay-ny*L/2)}" x2="${f(ax+nx*L/2)}" y2="${f(ay+ny*L/2)}" ${pinta("none", pal.tinta)} stroke-width="0.35"/><circle cx="${f(ax+nx*L/2)}" cy="${f(ay+ny*L/2)}" r="0.8" ${pinta(pal.tinta)}/><text x="${f(ax+nx*L/2+1.6)}" y="${f(ay+ny*L/2+0.9)}" font-size="2.4" font-weight="700" ${pinta(pal.tinta)}>N</text></g>`;
   const sx = ext.x0+4, sy = ext.y1+(temMalha?11:9);
-  o += `<g font-size="1.8" fill="#2b3647"><rect x="${f(sx)}" y="${f(sy)}" width="10" height="1" fill="#2b3647"/><rect x="${f(sx+10)}" y="${f(sy)}" width="10" height="1" fill="#fff" stroke="#2b3647" stroke-width="0.15"/><text x="${f(sx)}" y="${f(sy+3.2)}">0</text><text x="${f(sx+9.3)}" y="${f(sy+3.2)}">10</text><text x="${f(sx+19)}" y="${f(sy+3.2)}">20 m</text></g>`;
+  o += `<g font-size="1.8"><rect x="${f(sx)}" y="${f(sy)}" width="10" height="1" ${pinta(pal.tinta)}/><rect x="${f(sx+10)}" y="${f(sy)}" width="10" height="1" ${pinta(pal.papel, pal.tinta)} stroke-width="0.15"/><text x="${f(sx)}" y="${f(sy+3.2)}" ${pinta(pal.tinta)}>0</text><text x="${f(sx+9.3)}" y="${f(sy+3.2)}" ${pinta(pal.tinta)}>10</text><text x="${f(sx+19)}" y="${f(sy+3.2)}" ${pinta(pal.tinta)}>20 m</text></g>`;
   return o;
 }
 // caixa de enquadramento do recorte (antes de ajustar à proporção do quadro)
@@ -643,7 +653,7 @@ function caixaRecorte(ext, temMalha, rot = 0){ let mL = temMalha ? 16 : 8, mT = 
 function renderMapa(sel, info){
   const G = geometriaPlanta(), P = G.P, f = n => n.toFixed(2);
   const es = S.estacas.filter(e=>sel.has(e.id) && P.has(e.id));
-  if (!es.length){ $("#mapa-svg").innerHTML = '<div class="muted" style="height:clamp(340px,48vh,580px);display:flex;align-items:center;justify-content:center;border:1px solid #c9ced8;border-radius:6px">Nenhuma estaca no recorte selecionado.</div>'; return; }
+  if (!es.length){ $("#mapa-svg").innerHTML = '<div class="muted" style="height:clamp(340px,48vh,580px);display:flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:6px">Nenhuma estaca no recorte selecionado.</div>'; return; }
   MAPA.ultimo = {sel, info};
   const E = estruturaPlanta(es, P, G), ext = E.ext;
   const temMalha = Object.keys(E.eixos).length > 0;
@@ -651,12 +661,12 @@ function renderMapa(sel, info){
   MAPA.recorte = base;   // caixa do recorte; o enquadramento final depende da proporção do quadro (enquadrarPlanta)
   let o = desenhoEstrutura(E, ext, temMalha);
   // estacas do recorte
-  const corSt = {"Não iniciada":"#c5ccd6","Em execução":"#f0b400","Concluída":"#2e8b57"};
+  const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concluída":"#2e8b57"};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
   const raio = {RAIZ:0.45, "1016":0.95, "1219":1.1};
   for (const e of es){
     const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e);
-    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status} (${s.nConcl}/${s.nEtapas} etapas)</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" fill="${corSt[s.status]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
+    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status} (${s.nConcl}/${s.nEtapas} etapas)</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${corSt[s.status]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
   }
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
@@ -1169,8 +1179,12 @@ const V3D = {
     else this.camera.position.set(b.cx + R*0.55, b.maxY + R*0.45, b.cz + R*0.75);
     this.camera.updateProjectionMatrix(); this.controls.update();
   },
+  // fundo da cena na cor do tema (claro/escuro), lido a cada abertura da aba
+  fundoDoTema(){ if (!this.scene) return; const v = getComputedStyle(document.documentElement).getPropertyValue("--v3d-fundo").trim();
+    this.scene.background = new THREE.Color(v || "#e9f0f5"); },
   mostrar(){
     if (!this.init()) return;
+    this.fundoDoTema();
     this.resize();
     const primeira = !this.box;
     if (this.sujo || primeira) this.construir();
@@ -1875,12 +1889,12 @@ function svgPlanta(es, W, H){
   const E = estruturaPlanta(es, P, G), ext = E.ext, temMalha = Object.keys(E.eixos).length > 0;
   let {x, y, w, h} = caixaRecorte(ext, temMalha, G.rot); const ar = W/H;
   if (w/h < ar){ const nw = h*ar; x -= (nw-w)/2; w = nw; } else { const nh = w/ar; y -= (nh-h)/2; h = nh; }
-  let o = desenhoEstrutura(E, ext, temMalha);
-  const corSt = {"Não iniciada":"#c5ccd6", "Em execução":"#f0b400", "Concluída":"#2e8b57"};
+  let o = desenhoEstrutura(E, ext, temMalha, PAL_CLARO);
+  const corSt = {"Não iniciada":PAL_CLARO.naoIni, "Em execução":"#f0b400", "Concluída":"#2e8b57"};
   const corTp = {RAIZ:"#3b7dd8", "1016":"#e08a3c", "1219":"#6b4fbb"}, raio = {RAIZ:0.5, "1016":0.95, "1219":1.1};
   for (const e of es){ const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e);
     o += `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" fill="${corSt[s.status]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/>`; }
-  o += desenhoNorteEscala(G, ext, temMalha);
+  o += desenhoNorteEscala(G, ext, temMalha, PAL_CLARO);
   return `<svg viewBox="${f(x)} ${f(y)} ${f(w)} ${f(h)}" width="${W}" height="${H}" font-family="Segoe UI,Arial,sans-serif">${o}</svg>`;
 }
 function renderRelatorio(){

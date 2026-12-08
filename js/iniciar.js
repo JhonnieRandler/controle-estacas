@@ -26,7 +26,14 @@ async function lerSessao() {
   catch (e) { console.warn("Login:", e); return { email: null, papel: null, erro: e }; }
 }
 
-const aviso = (msg) => { const el = document.getElementById("carregando"); if (el) el.textContent = msg; };
+// mensagem sob o esqueleto (js/esqueleto.js); em caso de erro, troca o esqueleto por um aviso
+const aviso = (msg) => { const el = document.getElementById("sk-texto"); if (el) el.textContent = msg; };
+const erroNaTela = (msg) => {
+  const el = document.getElementById("carregando"); if (!el) return;
+  el.hidden = false;
+  el.innerHTML = "<div class=\"sk-erro\"></div>";
+  el.firstChild.textContent = msg;
+};
 
 async function iniciar() {
   const ses = await lerSessao();
@@ -45,6 +52,7 @@ async function iniciar() {
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/app.js"));
   document.getElementById("carregando").hidden = true;
+  document.body.classList.add("pronto");          // a página entra com um fade, como na dragagem
 
   // alguém gravou no banco: atualiza a tela sem recarregar
   aoMudar = (parte, d) => {
@@ -65,5 +73,5 @@ async function iniciar() {
 
 iniciar().catch((e) => {
   console.error(e);
-  aviso("Erro ao abrir: " + String(e.message || e));
+  erroNaTela("Erro ao abrir: " + String(e.message || e) + ". Recarregue a página; se continuar, avise o administrador.");
 });
