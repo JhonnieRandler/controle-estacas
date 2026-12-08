@@ -370,13 +370,15 @@ $("#nav").addEventListener("click", ev=>{
 
 /* ===================== RENDER ===================== */
 let C;
-// linha de status no cabeçalho (como no Controle de Dragagem): origem dos dados e último lançamento
+// linha de status no cabeçalho (como no Controle de Dragagem): última atualização e totais.
+// Última atualização = o mais recente entre o último apontamento lançado/editado e a última publicação do controle.
 function renderFonte(){
-  const ult = S.apontamentos.map(a=>a.alteradoEm || a.criadoEm || "").filter(Boolean).sort().pop();
-  const quando = ult ? new Date(ult) : null;
-  const txt = [FBD.temCadastro ? "Firebase" : "Cadastro original (nada publicado no Firebase)",
-    `${S.estacas.length} estacas`, `${S.apontamentos.length} apontamentos`,
-    quando && !isNaN(quando) ? `último lançamento em ${quando.toLocaleDateString("pt-BR")}, ${quando.toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})}` : ""].filter(Boolean).join(" · ");
+  const datas = S.apontamentos.map(a=>new Date(a.alteradoEm || a.criadoEm || NaN));
+  const pub = FBD.controle?.atualizado_em; if (pub && typeof pub.toDate === "function") datas.push(pub.toDate());
+  const quando = datas.filter(d=>!isNaN(d)).reduce((a, b)=>b > a ? b : a, null);
+  const txt = [quando ? `Última atualização: ${quando.toLocaleDateString("pt-BR")} às ${quando.toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})}` : "",
+    FBD.temCadastro ? "" : "Cadastro original (nada publicado no Firebase)",
+    `${S.estacas.length} estacas`, `${S.apontamentos.length} apontamentos`].filter(Boolean).join(" · ");
   $("#fonte").textContent = txt;
 }
 // tema claro/escuro: a mesma preferência do Controle de Dragagem (mesma chave, mesmo endereço)
