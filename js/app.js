@@ -104,16 +104,15 @@ let S = FBD.estado ? {...FBD.estado} : novoEstado();
 if (!S.estacas || !S.estacas.length) S.estacas = seedEstacas();
 S.seedVersao = SEED_VERSAO;
 S.apontamentos ||= [];
-// Migração: inclui no cadastro as estacas novas do arquivo sem mexer nas existentes nem nos apontamentos
-if ((S.seedVersao||1) < SEED_VERSAO){
-  // estacas de projeto básico sem apontamento são substituídas pelas do arquivo (ex.: renomeação das raiz do seg. 04 em blocos)
-  const comApont = new Set(S.apontamentos.map(a=>a.estacaId));
-  S.estacas = S.estacas.filter(e=>!(String(e.fase_projeto||"").startsWith("Básico") && !comApont.has(e.id)));
-  const ids = new Set(S.estacas.map(e=>e.id)); let n=0;
-  for (const e of seedEstacas()){ if(!ids.has(e.id)){ S.estacas.push(e); n++; } }
-  S.estacas.forEach(e=>{ if(!e.fase_projeto) e.fase_projeto = "Executivo"; });
-  S.seedVersao = SEED_VERSAO;
-  if (n) setTimeout(()=>toast(`Cadastro atualizado (${S.estacas.length} estacas) e vinculado ao cronograma`), 400);
+// Migração: estaca ainda de projeto básico no Firebase que já tem versão executiva no cadastro do arquivo
+// (js/dados/cadastro.js) passa a usar a executiva. Os apontamentos ficam como estão (são ligados pelo id).
+// Quem edita grava a troca no Firebase; para os demais ela vale só na tela até alguém que edita abrir o app.
+{
+  const basico = e => String(e.fase_projeto||"").startsWith("Básico");
+  const exec = new Map(seedEstacas().filter(e=>!basico(e)).map(e=>[e.id, e]));
+  let n = 0;
+  S.estacas = S.estacas.map(e=>{ const x = exec.get(e.id); if (x && basico(e)){ n++; return x; } return e; });
+  if (n && EDITOR) setTimeout(()=>{ salvar(); toast(`Cadastro atualizado: ${n} estacas com cotas de projeto executivo`); }, 600);
 }
 S.itensGrupo ||= {};   // provas de carga das metálicas: {atividadeId: {data}}
 S.blocos ||= {};       // etapas dos blocos das estacas raiz: {"seg|bloco": {ARR, FORMA, ARMCONC}} (datas de conclusão)
