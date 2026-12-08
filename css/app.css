@@ -349,3 +349,11 @@ body.pronto main{animation:skEntra .35s ease-out}
 
 /* giro da planta na simulação */
 .sim-giro{display:inline-flex;gap:4px;align-items:center}
+
+/* logo no cabeçalho (cores do tema) */
+header .marca{display:flex;align-items:center;gap:12px;min-width:0}
+header .logo{width:40px;height:40px;flex:none}
+header .logo .lf{fill:var(--brand)}
+header .logo .li{fill:var(--brand-ink)}
+header .logo .ll{stroke:var(--brand-ink)}
+@media (max-width:600px){header .logo{width:34px;height:34px}}
