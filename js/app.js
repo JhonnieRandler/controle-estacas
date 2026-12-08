@@ -371,10 +371,10 @@ $("#nav").addEventListener("click", ev=>{
 /* ===================== RENDER ===================== */
 let C;
 // linha de status no cabeçalho (como no Controle de Dragagem): última atualização e totais.
-// Última atualização = o mais recente entre o último apontamento lançado/editado e a última publicação do controle.
+// Última atualização = o último lançamento de campo: apontamento de estaca (lançado/editado), etapa de bloco ou prova de carga.
 function renderFonte(){
   const datas = S.apontamentos.map(a=>new Date(a.alteradoEm || a.criadoEm || NaN));
-  const pub = FBD.controle?.atualizado_em; if (pub && typeof pub.toDate === "function") datas.push(pub.toDate());
+  if (S.campoEm) datas.push(new Date(S.campoEm));
   const quando = datas.filter(d=>!isNaN(d)).reduce((a, b)=>b > a ? b : a, null);
   const txt = [quando ? `Última atualização: ${quando.toLocaleDateString("pt-BR")} às ${quando.toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})}` : "",
     FBD.temCadastro ? "" : "Cadastro original (nada publicado no Firebase)",

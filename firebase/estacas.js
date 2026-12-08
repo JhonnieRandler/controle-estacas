@@ -83,6 +83,8 @@ function montar(p, cronograma) {
       plano: json(planos.raiz?.dados),
       planoAtaque: json(planos.ataque?.dados),
       cronoExtrato: json(cron.extrato?.dados),
+      // última gravação das etapas de bloco e provas de carga (entra na "última atualização" do cabeçalho)
+      campoEm: Math.max(0, ...["blocos", "itens"].map((k) => campo[k]?.atualizado_em?.toMillis?.() || 0)) || null,
     },
     // cronograma completo para quem pode; senão o resumo público (sem nomes nem tendência)
     crono: base || json(controle?.resumo),
@@ -125,10 +127,11 @@ export function criarSync(estadoInicial) {
     // blocos das raiz e provas de carga: cada chave no seu campo
     const porChave = (doc, nomeCampo, novo, velho) => {
       const ref = refDoc(ID, "campo", doc);
+      let mudou = false;
       for (const k of new Set([...Object.keys(novo || {}), ...Object.keys(velho || {})])) {
         const n = novo?.[k], v = velho?.[k];
         if (est(n) === est(v)) continue;
-        toca(ref);
+        if (!mudou) { mudou = true; toca(ref); ops.push((b) => b.set(ref, { atualizado_em: serverTimestamp() }, { merge: true })); }
         ops.push((b) => b.update(ref, campo(ref, nomeCampo, k), n === undefined ? deleteField() : clone(n)));
       }
     };
