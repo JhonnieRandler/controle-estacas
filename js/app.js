@@ -1961,7 +1961,7 @@ function renderRelatorio(){
   const blocos = [...new Set(lista.map(e=>C.statusEst[e.id].bloco).filter(Boolean))].map(k=>C.blocos[k]).sort((a, b)=>ordSeg(a.segmento, b.segmento) || ordSeg(a.nome, b.nome));
   const corBloco = b => b.status==="Concluído" ? "ok" : ["Bloco em cura","Forma aplicada","Arrasado"].includes(b.status) ? "blk" : b.status==="Não iniciado" ? "" : "run";
   const curto = {"Não iniciado":"Não iniciado", "Estacas em execução":"Em execução", "Estacas em cura":"Estacas em cura", "Liberado para arrasamento":"Liberado", "Arrasado":"Arrasado", "Forma aplicada":"Forma", "Bloco em cura":"Bloco em cura", "Concluído":"Concluído"};
-  const blocosHtml = blocos.length ? `<div class="rf-card"><h3>Blocos das estacas raiz</h3><div class="rf-blocos">${blocos.map(b=>`<div class="rf-bl ${corBloco(b)}"><b>${esc(b.nome)} <small>${b.nExec}/${b.n}</small></b><span>${esc(curto[b.status] || b.status)}</span></div>`).join("")}</div></div>` : "";
+  const blocosHtml = blocos.length ? `<div class="rf-card"><h3>Blocos das estacas raiz</h3><div class="rf-blocos" style="--cols:${Math.ceil(blocos.length / Math.ceil(blocos.length / 5))}">${blocos.map(b=>`<div class="rf-bl ${corBloco(b)}"><b>${esc(b.nome)} <small>${b.nExec}/${b.n}</small></b><span>${esc(curto[b.status] || b.status)}</span></div>`).join("")}</div></div>` : "";
   // produção no período escolhido (quantidades sem medição contam como as de projeto)
   const [pIni, pFim] = periodoRelatorio(), ids = new Set(lista.map(e=>e.id));
   const prod = producaoPeriodo(ids, pIni, pFim);
@@ -1995,10 +1995,13 @@ function renderRelatorio(){
         <div class="rf-card"><div class="rf-card-t"><h3>Avanço por disciplina</h3><div class="rf-mk"><span><i class="g"></i>Realizado</span>${VE_CRON ? '<span><i class="t"></i>Tendência</span>' : ""}<span><i class="b"></i>Baseline</span></div></div>${disc3 || '<p class="rf-vazio">—</p>'}</div>
         ${blocosHtml}
         <div class="rf-card rf-sem"><h3>${esc(nomePer)} <small>${fmtData(pIni)} a ${fmtData(pFim)}</small></h3>
-          <div class="rf-kpis mini q4"><div><b>${cPer}</b><span>estacas concluídas</span></div>
-            <div><b>${fmt(prod.metros, 1)} m</b><span>perfurados / cravados</span></div>
-            <div><b>${fmt(prod.volume, 1)} m³</b><span>argamassa / concreto</span></div>
-            <div><b>${prod.dias}</b><span>dias com produção</span></div></div>
+          <div class="rf-kpis mini q4 prod"><div><b>${cPer}</b><span>concluídas</span></div>
+            <div><b>${fmt(prod.metros, 1)} m</b><span>executados</span></div>
+            <div><b>${fmt(prod.volume, 1)} m³</b><span>concretados</span></div>
+            <div><b>${prod.dias}</b><span>dias c/ produção</span></div></div>
+          <div class="rf-kpis mini prod q3"><div class="pt"><b>${prod.dias ? fmt(cPer/prod.dias, 1) : "–"}</b><span>estacas por dia</span></div>
+            <div class="pt"><b>${prod.dias ? fmt(prod.metros/prod.dias, 1) + " m" : "–"}</b><span>executados por dia</span></div>
+            <div class="pt"><b>${prod.dias ? fmt(prod.volume/prod.dias, 1) + " m³" : "–"}</b><span>concretados por dia</span></div></div>
           ${prod.metrosProj || prod.volumeProj ? `<p class="rf-nota">* Inclui quantidades de projeto em etapas concluídas sem medição: ${[prod.metrosProj ? fmt(prod.metrosProj, 1) + " m" : "", prod.volumeProj ? fmt(prod.volumeProj, 1) + " m³" : ""].filter(Boolean).join(" e ")}.</p>` : ""}
         </div>
       </div>

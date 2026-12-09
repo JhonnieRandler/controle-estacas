@@ -226,7 +226,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .rel-bar label{display:flex;gap:6px;align-items:center;color:#c9d2dc}
 .rel-bar select{padding:4px 6px}
 .rel-bar .esp{flex:1}
-.rel-bar .btn.sec{background:#fff}
+/* a barra do relatório é sempre escura: botões secundários claros sobre ela, nos dois temas */
+.rel-bar .btn.sec{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+.rel-bar .btn.sec:hover{background:rgba(255,255,255,.1);border-color:#fff}
 .rel-palco{flex:1;position:relative;overflow:hidden}
 .rel-folha{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;background:#f5f7fa;box-shadow:0 12px 40px rgba(0,0,0,.45);
   display:flex;flex-direction:column;overflow:hidden;color:#1d2733;font-family:"Segoe UI",system-ui,sans-serif}
@@ -238,6 +240,9 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .rf-faixa{height:6px;background:linear-gradient(90deg,#0F5AA8,#6DBE45,#F2A900);flex:none}
 .rf-corpo{flex:1;display:grid;grid-template-columns:1016px minmax(0,1fr);gap:20px;padding:14px 28px 8px;min-height:0}
 .rf-esq,.rf-dir{display:flex;flex-direction:column;gap:10px;min-height:0}
+.rf-dir{gap:8px}
+/* coluna direita mais compacta: cabe com tendência + 9 blocos + produção e produtividade */
+.rf-dir .rf-card{padding:10px 14px}.rf-dir .rf-lin{margin:2px 0 6px}
 .rf-card{background:#fff;border:1px solid #dde3ea;border-radius:12px;padding:12px 16px}
 .rf-card h3{margin:0 0 8px;font-size:15px;font-weight:700;color:#5a6676;text-transform:uppercase;letter-spacing:.04em}
 .rf-card h3 small{text-transform:none;font-weight:400;letter-spacing:0;margin-left:6px}
@@ -278,12 +283,18 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 .rf-kpis.mini>div{border:none;background:#f3f6f9;padding:8px 12px}.rf-kpis.mini b{font-size:24px}
 .rf-kpis.q4{grid-template-columns:repeat(4,1fr);gap:8px}.rf-kpis.q4>div{padding:8px 10px}.rf-kpis.q4 b{font-size:21px}.rf-kpis.q4 span{font-size:12px}
 .rf-nota{margin:6px 0 0;font-size:11px;color:#6b7684}
+/* produção (1ª linha) e produtividade (2ª linha, fundo azulado) do período */
+.rf-kpis.prod{gap:6px;grid-template-columns:repeat(4,minmax(0,1fr))}.rf-kpis.prod.q3{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:6px}
+.rf-kpis.prod>div{padding:6px 10px;min-width:0}.rf-kpis.prod b{font-size:21px}.rf-kpis.prod span{font-size:12px}.rf-kpis.prod b,.rf-kpis.prod span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rf-kpis.prod>.pt{background:#eaf2fb}.rf-kpis.prod>.pt b{color:#0f5c8c}
 .rf-lin{margin:4px 0 8px}
 .rf-lin-t{display:flex;justify-content:space-between;align-items:baseline;font-size:15px}
 .rf-lin-t b{font-size:18px;color:#0B1D51}.rf-lin-t small{color:#5a6676;font-size:12px;margin-left:6px}
 .rf-lin-q{font-size:12px;color:#5a6676;margin-top:6px}
 .rf-dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:7px}
-.rf-blocos{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+/* blocos em linhas equilibradas (--cols por linha) e esticados para ocupar toda a largura do quadro */
+.rf-blocos{display:flex;flex-wrap:wrap;gap:6px;--cols:5}
+.rf-blocos>.rf-bl{flex:1 1 calc((100% - (var(--cols) - 1)*6px)/var(--cols));min-width:0}
 .rf-bl{border-radius:8px;padding:5px 8px;background:#eef1f4;display:flex;flex-direction:column;line-height:1.2}
 .rf-bl b{font-size:15px;color:#0B1D51}.rf-bl span{font-size:11px;color:#3a4553}.rf-bl small{font-size:11px;color:#5a6676}
 .rf-bl.run{background:#fff3cd}.rf-bl.blk{background:#fff0c2;box-shadow:inset 0 0 0 1px #e0c060}.rf-bl.ok{background:#bfe3cc}
