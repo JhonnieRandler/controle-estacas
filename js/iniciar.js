@@ -56,7 +56,7 @@ async function iniciar() {
 
   // alguém gravou no banco: atualiza a tela sem recarregar
   aoMudar = (parte, d) => {
-    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], campo: ["blocos", "itensGrupo", "campoEm"],
+    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], campo: ["blocos", "itensGrupo", "interferencias", "campoEm"],
       planos: ["plano", "planoAtaque"], cronograma: ["cronoExtrato"] }[parte];
     if (!mapa) return;                     // resumo do controle: só muda com o cronograma (recarregar)
     const novo = {};

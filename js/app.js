@@ -276,6 +276,15 @@ const estacaPorId = id => IDX.get(id);
 const segmentos = () => [...new Set(S.estacas.map(e=>e.segmento))].sort(ordSeg);
 
 /* ===================== CÁLCULOS ===================== */
+// Interferências: {estacaId: [{id, data, obs, criadoEm}]}. Cada uma fica ativa (estaca em pausa, vermelha) até o
+// primeiro apontamento lançado depois dela com data igual ou posterior: esse apontamento a encerra.
+function interferenciasDe(id, aps){
+  return (S.interferencias?.[id] || []).map(i=>{
+    const fim = aps.find(a=>a.data >= i.data && (a.criadoEm||"") > (i.criadoEm||""));
+    return {...i, fim: fim ? fim.data : null};
+  }).sort((a, b)=>a.data.localeCompare(b.data));
+}
+const COR_INTERF = "#d93025";
 function calcular(){
   IDX = new Map(S.estacas.map(e=>[e.id,e]));
   processarPlano();
@@ -308,7 +317,8 @@ function calcular(){
     const concl = new Set(aps.filter(a=>a.concluida).map(a=>a.etapa));
     const iniciadas = new Set(aps.map(a=>a.etapa));
     const nConcl = ets.filter(t=>concl.has(t.id)).length;
-    const status = nConcl===ets.length ? "Concluída" : aps.length ? "Em execução" : "Não iniciada";
+    const ints = interferenciasDe(e.id, aps), intAtiva = nConcl===ets.length ? null : ints.find(i=>!i.fim) || null;
+    const status = nConcl===ets.length ? "Concluída" : intAtiva ? "Interferência" : aps.length ? "Em execução" : "Não iniciada";
     const datas = aps.map(a=>a.data).filter(Boolean).sort();
     const finalDe = id => { const l = aps.filter(a=>a.etapa===id && a.cota!=null); return l.length ? l[l.length-1].cota : null; };
     const camisaId = ets[0].id, pinoId = ets.find(t=>t.alvo==="cota_pe_pino_m").id;
@@ -322,7 +332,7 @@ function calcular(){
       plano: pl || null, dataExec,
       atrasoPlano: pl ? (dataExec ? Math.round((new Date(dataExec)-new Date(pl.fim))/864e5) : (hoje()>pl.fim ? Math.round((new Date(hoje())-new Date(pl.fim))/864e5) : null)) : null,
       arrConcl: !!dataArr, dataArr, peso: pw ? pw.peso : 0, pesoEtapas: pw ? pw.peso * nConcl/ets.length : 0,
-      status, nConcl, nEtapas: ets.length, pct: nConcl/ets.length, concl, iniciadas,
+      status, ints, intAtiva, nConcl, nEtapas: ets.length, pct: nConcl/ets.length, concl, iniciadas,
       dataIni: datas[0]||null,
       dataFim: status==="Concluída" ? aps.filter(a=>a.concluida).map(a=>a.data).sort().pop() : null,
       ultima: datas[datas.length-1]||null,
@@ -437,15 +447,17 @@ function renderPainel(){
   const lista = filtraEstacas(area, disc, seg);
   const st = lista.map(e=>C.statusEst[e.id]);
   const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
+  const intf = st.filter(s=>s.status==="Interferência").length;
   const pctEt = avancoPond(lista);
   const ids = new Set(lista.map(e=>e.id));
-  const apsF = S.apontamentos.filter(a=>ids.has(a.estacaId));
+  // estaca parada por interferência: o que foi feito nela fica fora da produção até ser retomada
+  const apsF = S.apontamentos.filter(a=>ids.has(a.estacaId) && !C.statusEst[a.estacaId]?.intAtiva);
   const dias = new Set(apsF.map(a=>a.data)).size;
   const mTot = apsF.reduce((s,a)=>s+(C.res[a.id]?.metros>0?C.res[a.id].metros:0),0);
   $("#kpis").innerHTML = [
     ["Estacas concluídas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% das estacas`],
-    ["Em execução", run, "com etapas iniciadas"],
-    ["Não iniciadas", tot-ok-run, `${fmt((tot-ok-run)/(tot||1)*100,1)}% das estacas`],
+    ["Em execução", run, intf ? `<span style="color:${COR_INTERF};font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span>` : "com etapas iniciadas"],
+    ["Não iniciadas", tot-ok-run-intf, `${fmt((tot-ok-run-intf)/(tot||1)*100,1)}% das estacas`],
     ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelos pesos do cronograma"],
     ["Metros executados", fmt(mTot,1)+" m", "camisa + escavação + pino"],
     ["Dias com produção", dias, `${apsF.length} apontamentos`]
@@ -503,7 +515,7 @@ function renderPainel(){
       : `<td colspan="8" class="muted">sem apontamentos</td>`}</tr>`).join("")
   }</tbody></table>`;
 
-  renderMapa(ids, {area, disc, seg, tot, ok, run});
+  renderMapa(ids, {area, disc, seg, tot, ok, run, intf});
 }
 
 /* ===================== PLANTA (estilo folha de projeto) ===================== */
@@ -662,12 +674,12 @@ function renderMapa(sel, info){
   MAPA.recorte = base;   // caixa do recorte; o enquadramento final depende da proporção do quadro (enquadrarPlanta)
   let o = desenhoEstrutura(E, ext, temMalha);
   // estacas do recorte
-  const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concluída":"#2e8b57"};
+  const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concluída":"#2e8b57","Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
   const raio = {RAIZ:0.45, "1016":0.95, "1219":1.1};
   for (const e of es){
     const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e);
-    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status} (${s.nConcl}/${s.nEtapas} etapas)</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${corSt[s.status]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
+    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status}${s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${corSt[s.status]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
   }
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
@@ -676,10 +688,10 @@ function renderMapa(sel, info){
     <div class="carimbo">
       <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – AVANÇO</b><span>Laje estaqueada · Terminal de contêineres</span></div>
       <div class="cb-cel"><span>Recorte</span><b>${esc(recorte)}</b></div>
-      <div class="cb-cel"><span>Estacas</span><b>${info.ok} concluídas · ${info.run} em execução · ${info.tot-info.ok-info.run} não iniciadas</b></div>
+      <div class="cb-cel"><span>Estacas</span><b>${info.ok} concluídas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
       <div class="cb-cel"><span>Posição em</span><b>${fmtData(hoje())}</b></div>
       <div class="cb-leg">
-        <span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span>
+        <span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>
         <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz Ø410</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span>
         <span><i class="lg" style="border-radius:2px;background:#fff0c2;border:1px dashed #3b7dd8"></i>Bloco arrasado</span><span><i class="lg" style="border-radius:2px;background:#bfe3cc;border:1px dashed #3b7dd8"></i>Bloco concretado</span>
       </div>
@@ -777,7 +789,7 @@ function renderEstacas(){
       && (!fsg || e.segmento===fsg);
   }).sort((a,b)=>ordSeg(a.segmento,b.segmento) || ordSeg(a.estaca,b.estaca));
   $("#f-count").textContent = `${lista.length} estacas`;
-  const pill = s => `<span class="pill ${s==="Concluída"?"ok":s==="Em execução"?"run":"todo"}">${s}</span>`;
+  const pill = s => `<span class="pill ${s==="Concluída"?"ok":s==="Em execução"?"run":s==="Interferência"?"bad":"todo"}">${s}</span>`;
   $("#t-estacas").innerHTML = `<thead><tr><th>Seg.</th><th>Estaca</th><th>Tipo</th><th>Bloco/Eixo</th><th>Status</th><th>Etapas</th><th>Próxima etapa</th><th class="num">Arras. (m)</th><th class="num">Pé camisa proj./real</th><th class="num">Pé pino proj./real</th><th>Execução baseline</th>${VE_CRON ? "<th>Execução tendência</th>" : ""}<th>Último apont.</th></tr></thead><tbody>${
     lista.map(e=>{ const s = C.statusEst[e.id], p = PESO.get(e.id); return `<tr class="click" data-id="${esc(e.id)}">
       <td>${esc(nomeSegmento(e.segmento))}</td><td><b>${esc(e.estaca)}</b></td><td><span class="tipo-dot" style="background:${tipoCor(e)}"></span>${tipoNome(e)}</td><td>${esc(e.bloco_eixo)}</td>
@@ -932,7 +944,7 @@ function renderSemana(){
     <tfoot><tr><th>Total (${lista.length} estacas no recorte)</th>${usadas.map(k=>`<th class="num">${tot[k]}</th>`).join("")}</tr></tfoot>`;
   const sw = SEMANA, sf = somaDias(sw, 6), c = porSemana.get(sw) || {bl:[], td:[], pl:[], real:[]};
   $("#sem-tit").textContent = `Semana de ${fmtData(sw)} a ${fmtData(sf)}`;
-  const chip = (e, d) => { const s = C.statusEst[e.id], cls = s.status==="Concluída"?"ok":s.status==="Em execução"?"run":"";
+  const chip = (e, d) => { const s = C.statusEst[e.id], cls = s.status==="Concluída"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"";
     return `<span class="chip ${cls}" data-id="${esc(e.id)}" title="${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status}${d?` · ${fmtData(d)}`:""}">${esc(e.estaca)}${d?` <span class="muted">${fmtData(d).slice(0,5)}</span>`:""}</span>`; };
   const coluna = (titulo, k, grupoDe, nomeGrupo) => {
     const es = c[k].slice().sort((a,b)=>(DT.get(a.id)[k]).localeCompare(DT.get(b.id)[k]) || ordNome(a,b));
@@ -997,6 +1009,16 @@ function abrirEstaca(id, editar){
       e.tipo==="RAIZ" ? `<div class="stage ${s.curado?"ok":s.curaFim?"run":""}"><b>CURA</b> Cura da argamassa (${CURA_DIAS} dias, automática)<br><span class="muted">${s.curaFim ? (s.curado ? "Concluída em " : "Em cura até ") + fmtData(s.curaFim) : "Começa após a injeção"}</span></div>` : ""}</div>
     ${e.tipo==="RAIZ" && s.bloco ? (()=>{ const b = C.blocos[s.bloco];
       return `<div class="info"><b>Bloco ${esc(b.nome)}:</b> ${b.nExec}/${b.n} estacas injetadas · ${b.nCurado} curadas · situação: <b>${esc(b.status)}</b>${b.datas.ARR ? ` · arrasado em ${fmtData(b.datas.ARR)}` : ""}${b.datas.ARMCONC ? ` · concretado em ${fmtData(b.datas.ARMCONC)}` : ""}<br><span class="muted">Arrasamento, forma, armadura/concretagem e cura do bloco são lançados por bloco, na aba Estacas.</span></div>`; })() : ""}
+    ${(()=>{ const at = s.intAtiva, enc = s.ints.filter(i=>i.fim); let h = "";
+      if (at) h += `<div class="info interf"><b>Interferência desde ${fmtData(at.data)}</b>${at.obs ? ` – ${esc(at.obs)}` : ""}<br>
+        <span class="muted">Estaca em pausa: aparece em vermelho e fica fora da produção. O próximo apontamento lançado nela encerra a interferência.</span>
+        ${EDITOR ? `<br><button type="button" class="btn sec sm" id="int-rem" style="margin-top:6px">Remover (lançada por engano)</button>` : ""}</div>`;
+      if (enc.length) h += `<div class="muted" style="font-size:12px;margin:4px 0 8px">Interferências encerradas: ${enc.map(i=>`${fmtData(i.data)} a ${fmtData(i.fim)}${i.obs ? ` (${esc(i.obs)})` : ""}`).join(" · ")}</div>`;
+      if (EDITOR && !at && s.status!=="Concluída") h += `<details class="int-nova"><summary>Registrar interferência</summary>
+        <form id="frm-int" class="form"><label>Data da ocorrência<input type="date" name="data" value="${hoje()}" required></label>
+        <label class="full">O que foi encontrado<input name="obs" placeholder="ex.: obstrução a −8 m; equipe passou para a próxima estaca"></label>
+        <div class="actions"><button class="btn bad" type="submit">Registrar interferência</button></div></form></details>`;
+      return h; })()}
     <h3 style="font-size:14px;margin:6px 0">Apontamentos</h3>
     <div style="overflow:auto"><table>${cabApont(false)}<tbody>${aps.map(x=>linhaApont(x,false)).join("") || '<tr><td colspan="14" class="muted">Nenhum apontamento ainda.</td></tr>'}</tbody></table></div>
     ${semForm && EDITOR ? '<div class="info" style="margin-top:14px"><b>Todas as etapas desta estaca estão concluídas.</b> Para corrigir algo, use Editar no apontamento correspondente.</div>' : ""}
@@ -1028,6 +1050,20 @@ function abrirEstaca(id, editar){
     $("#frm-info").textContent = info;
   };
   frm.etapa.addEventListener("change", ajusta); ajusta();
+  const fInt = $("#frm-int");
+  if (fInt) fInt.onsubmit = ev => {
+    ev.preventDefault();
+    const f = new FormData(fInt), data = f.get("data"); if (!data) return alert("Informe a data da ocorrência.");
+    S.interferencias ||= {};
+    S.interferencias[id] = [...(S.interferencias[id] || []), {id: uid(), data, obs: f.get("obs").trim(), criadoEm: new Date().toISOString()}];
+    salvar(); render(); abrirEstaca(id); toast("Interferência registrada: estaca em pausa");
+  };
+  if ($("#int-rem")) $("#int-rem").onclick = () => {
+    if (!confirm("Remover esta interferência? Use só se ela foi lançada por engano.")) return;
+    const resto = (S.interferencias[id] || []).filter(i=>i.id!==s.intAtiva.id);
+    if (resto.length) S.interferencias[id] = resto; else delete S.interferencias[id];
+    salvar(); render(); abrirEstaca(id); toast("Interferência removida");
+  };
   if (editar) $("#frm-cancel").onclick = () => abrirEstaca(id);
   frm.onsubmit = ev => {
     ev.preventDefault();
@@ -1047,7 +1083,7 @@ function abrirEstaca(id, editar){
         && !confirm("Ao desmarcar a conclusão, os apontamentos posteriores desta etapa voltam a ser contabilizados. Continuar?")) return;
     if (et.medida==="cota" && reg.cota!=null && reg.cota > (e.cota_arrasamento_m ?? 99)) { if(!confirm("A cota atingida está acima da cota de arrasamento. Confirmar mesmo assim?")) return; }
     if (editar) S.apontamentos[S.apontamentos.findIndex(x=>x.id===editar.id)] = reg; else S.apontamentos.push(reg);
-    salvar(); render(); abrirEstaca(id); toast(editar ? "Apontamento atualizado" : "Apontamento lançado");
+    salvar(); render(); abrirEstaca(id); toast(editar ? "Apontamento atualizado" : s.intAtiva && reg.data >= s.intAtiva.data ? "Apontamento lançado · interferência encerrada" : "Apontamento lançado");
   };
   if (!$("#dlg").open) $("#dlg").showModal();
 }
@@ -1124,7 +1160,7 @@ const V3D = {
     // cena alinhada ao eixo do cais (mesma rotação da planta 2D)
     const {th, mx, my} = anguloCais(), co = Math.cos(th), si = Math.sin(th);
     const X = e => (e.coord_E-mx)*co + (e.coord_S-my)*si, Z = e => -(-(e.coord_E-mx)*si + (e.coord_S-my)*co);
-    const CORES = {status:{"Não iniciada":0x9aa6b2,"Em execução":0xe0a100,"Concluída":0x2e8b57}, tipo:{RAIZ:0x3b7dd8,"1016":0xe08a3c,"1219":0x6b4fbb}, fase:{exe:0x2e8b57, bas:0x5b7bd5}};
+    const CORES = {status:{"Não iniciada":0x9aa6b2,"Em execução":0xe0a100,"Concluída":0x2e8b57,"Interferência":0xd93025}, tipo:{RAIZ:0x3b7dd8,"1016":0xe08a3c,"1219":0x6b4fbb}, fase:{exe:0x2e8b57, bas:0x5b7bd5}};
     const cilindro = (e, topo, base, diamMm, cor, opac, alvo) => {
       if (topo==null || base==null || topo<=base) return;
       const m = new THREE.Mesh(this.geo, this.mat(cor, opac));
@@ -1167,7 +1203,7 @@ const V3D = {
     // seta norte
     const n = new THREE.ArrowHelper(new THREE.Vector3(si,0,-co).normalize(), new THREE.Vector3(bx[0]-8, (maxY+0.2)*ex, bz[1]+5), 10, 0x1d2733, 2.5, 1.6); g.add(n);
     this.box = {cx, cz, w, d, minY: minY*ex, maxY: maxY*ex};
-    const leg = modo==="status" ? [["Concluída","#2e8b57"],["Em execução","#e0a100"],["Não iniciada / projeto","#9aa6b2"]]
+    const leg = modo==="status" ? [["Concluída","#2e8b57"],["Em execução","#e0a100"],["Interferência",COR_INTERF],["Não iniciada / projeto","#9aa6b2"]]
       : modo==="tipo" ? [["Raiz Ø410","#3b7dd8"],["Metálica Ø1016","#e08a3c"],["Metálica Ø1219","#6b4fbb"]] : [["Projeto executivo","#2e8b57"],["Projeto básico","#5b7bd5"]];
     $("#v3d-legend").innerHTML = leg.map(([t,c])=>`<div><span class="tipo-dot" style="background:${c}"></span>${t}</div>`).join("") + `<div class="muted">${lista.length} estacas · seta = Norte</div>`;
     this.sujo = false;
@@ -1531,13 +1567,16 @@ function janelasSim(){
     if (e.tipo==="RAIZ" && pl && !(pa && !pa.proj)) o.pl = {ini: pl.ini, fim: pl.fim || pl.ini};
     else if (pa) o.pl = pa;
     const s = C.statusEst[e.id];
-    if (s.dataIni) o.real = {ini: s.dataIni, fim: s.dataExec || null};
+    if (s.dataIni) o.real = {ini: s.dataIni, fim: s.dataExec || null, ints: s.ints.length ? s.ints : null};
+    else if (s.ints.length) o.real = {ini: s.ints[0].data, fim: null, ints: s.ints};
   }
   return J;
 }
 function estadoSim(w, t){
   if (!w) return "sem";
   if (t < w.ini) return "fut";
+  // parada por interferência entre a data da ocorrência e o apontamento que a encerrou
+  if (w.ints && (!w.fim || t < w.fim) && w.ints.some(i=>t >= i.data && (!i.fim || t < i.fim))) return "int";
   if (!w.fim) return "exe";
   return t <= w.fim ? "exe" : "ok";
 }
@@ -1605,13 +1644,13 @@ function atualizarSim(){
   const n = SIM.lista.length || 1;
   for (const fn of SIM.fontes){
     const svg = $("#sim-svg-"+fn); if (!svg) continue;
-    let ok = 0; const exe = [];
+    let ok = 0, nInt = 0; const exe = [];
     svg.querySelectorAll(".sp").forEach(g=>{
       const st = estadoSim(SIM.J.get(g.dataset.id)[fn], t), cls = "sp " + st;
       if (g.getAttribute("class") !== cls) g.setAttribute("class", cls);
-      if (st==="ok") ok++; else if (st==="exe") exe.push(g.dataset.id);
+      if (st==="ok") ok++; else if (st==="exe") exe.push(g.dataset.id); else if (st==="int") nInt++;
     });
-    $("#sim-cont-"+fn).innerHTML = `<span><b>${ok}</b> / ${SIM.lista.length} concluídas · <b>${exe.length}</b> em execução</span>
+    $("#sim-cont-"+fn).innerHTML = `<span><b>${ok}</b> / ${SIM.lista.length} concluídas · <b>${exe.length}</b> em execução${nInt ? ` · <b style="color:#d93025">${nInt}</b> com interferência` : ""}</span>
       <span class="bar" style="width:150px"><i style="width:${ok/n*100}%;background:var(--ok)"></i><i style="width:${exe.length/n*100}%;background:var(--run)"></i></span>`;
     $("#sim-exe-"+fn).innerHTML = exe.length
       ? `<span class="muted">Em execução:</span> ` + exe.map(id=>{ const e = estacaPorId(id); return `<span class="chip run" data-id="${esc(id)}">${esc(e.estaca)} <span class="muted">${esc(e.segmento)}</span></span>`; }).join("")
@@ -1929,7 +1968,7 @@ function svgPlanta(es, W, H){
   let {x, y, w, h} = caixaRecorte(ext, temMalha, G.rot); const ar = W/H;
   if (w/h < ar){ const nw = h*ar; x -= (nw-w)/2; w = nw; } else { const nh = w/ar; y -= (nh-h)/2; h = nh; }
   let o = desenhoEstrutura(E, ext, temMalha, PAL_CLARO);
-  const corSt = {"Não iniciada":PAL_CLARO.naoIni, "Em execução":"#f0b400", "Concluída":"#2e8b57"};
+  const corSt = {"Não iniciada":PAL_CLARO.naoIni, "Em execução":"#f0b400", "Concluída":"#2e8b57", "Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8", "1016":"#e08a3c", "1219":"#6b4fbb"}, raio = {RAIZ:0.5, "1016":0.95, "1219":1.1};
   for (const e of es){ const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e);
     o += `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" fill="${corSt[s.status]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/>`; }
@@ -1943,6 +1982,7 @@ function renderRelatorio(){
   const lista = filtraEstacas(area, disc, seg), hj = hoje();
   const st = lista.map(e=>C.statusEst[e.id]);
   const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
+  const intf = st.filter(s=>s.status==="Interferência").length;
   const pc = v => fmt(v*100, 2) + "%";
   const av = avancoPond(lista), bl = previstoPond(lista, hj, "bl"), td = VE_CRON ? previstoPond(lista, hj, "td") : null;
   const desvio = (r, p) => { const d = (r - p)*100; return `<span class="${d < -0.005 ? "rf-neg" : "rf-pos"}">${d >= 0 ? "+" : ""}${fmt(d, 2)} p.p.</span>`; };
@@ -1990,7 +2030,7 @@ function renderRelatorio(){
           <div class="rf-hero-l"><div class="rf-big">${pc(av)}</div>
             <div class="rf-prev"><p class="rf-prev-t">Previsto para hoje</p>${td == null ? "" : `<div><span>Tendência (${esc(CRONO_REF)})</span><b>${pc(td)}</b>${desvio(av, td)}</div>`}<div><span>Baseline</span><b>${pc(bl)}</b>${desvio(av, bl)}</div></div></div>
           ${barra(av, bl, td, true)}
-          <div class="rf-hero-r"><div class="rf-cont"><b>${ok}</b>/${tot} estacas concluídas · <b>${run}</b> em execução · <b>${tot - ok - run}</b> não iniciadas</div></div>
+          <div class="rf-hero-r"><div class="rf-cont"><b>${ok}</b>/${tot} estacas concluídas · <b>${run}</b> em execução${intf ? ` · <b style="color:#d93025">${intf}</b> com interferência` : ""} · <b>${tot - ok - run - intf}</b> não iniciadas</div></div>
         </div>
         <div class="rf-card"><div class="rf-card-t"><h3>Avanço por disciplina</h3><div class="rf-mk"><span><i class="g"></i>Realizado</span>${VE_CRON ? '<span><i class="t"></i>Tendência</span>' : ""}<span><i class="b"></i>Baseline</span></div></div>${disc3 || '<p class="rf-vazio">—</p>'}</div>
         ${blocosHtml}
@@ -2029,7 +2069,7 @@ $("#rel-per").onchange = ev => { REL.per = ev.target.value; renderRelatorio(); }
 function producaoPeriodo(ids, ini, fim){
   let metros = 0, metrosProj = 0, volume = 0, volumeProj = 0; const dias = new Set();
   const porEst = new Map();
-  for (const a of S.apontamentos){ if (!ids.has(a.estacaId) || C.res[a.id]?.invalido) continue; (porEst.get(a.estacaId) || porEst.set(a.estacaId, []).get(a.estacaId)).push(a); }
+  for (const a of S.apontamentos){ if (!ids.has(a.estacaId) || C.res[a.id]?.invalido || C.statusEst[a.estacaId]?.intAtiva) continue; (porEst.get(a.estacaId) || porEst.set(a.estacaId, []).get(a.estacaId)).push(a); }
   for (const [id, aps] of porEst){
     const e = estacaPorId(id); if (!e) continue;
     const s = C.statusEst[id];

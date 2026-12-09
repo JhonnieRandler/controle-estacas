@@ -26,13 +26,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.09b",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.09b",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.09b",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.09b"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.09c",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.09c",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.09c",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.09c"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.09b">
+<link rel="stylesheet" href="css/app.css?v=2026.12.09c">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -43,7 +43,7 @@
      Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.09b"></script>
+<script src="js/esqueleto.js?v=2026.12.09c"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -137,7 +137,7 @@
       </div>
       <div class="sim-linha">
         <b id="sim-data" class="sim-data"></b><span id="sim-folha" class="pill bas"></span>
-        <span class="sim-leg"><span><i class="lg" style="background:#e6eaef;border:1px solid #b8c2cc"></i>A executar</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:#9fd3b4"></i>Projeção (tons claros)</span><span><i class="lg" style="background:#fff;border:1px dashed #8a96a3"></i>Sem data na sequência</span>
+        <span class="sim-leg"><span><i class="lg" style="background:#e6eaef;border:1px solid #b8c2cc"></i>A executar</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:#d93025"></i>Interferência</span><span><i class="lg" style="background:#9fd3b4"></i>Projeção (tons claros)</span><span><i class="lg" style="background:#fff;border:1px dashed #8a96a3"></i>Sem data na sequência</span>
           <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span></span>
       </div>
     </div>
@@ -191,7 +191,7 @@
         <input id="f-busca" placeholder="Buscar estaca ou eixo..." style="width:170px">
         <select id="f-seg" class="sel-seg"></select>
         <select id="f-tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Metálica Ø1016</option><option value="1219">Metálica Ø1219</option></select>
-        <select id="f-status"><option value="">Todos os status</option><option>Não iniciada</option><option>Em execução</option><option>Concluída</option></select>
+        <select id="f-status"><option value="">Todos os status</option><option>Não iniciada</option><option>Em execução</option><option>Interferência</option><option>Concluída</option></select>
         <span class="muted" id="f-count"></span>
       </div>
       <div class="scroll"><table id="t-estacas"></table></div>
@@ -283,6 +283,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.09b"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.09c"></script>
 </body>
 </html>
