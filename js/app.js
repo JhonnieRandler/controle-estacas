@@ -720,29 +720,62 @@ function enquadrarPlanta(forcar){
   svg.setAttribute("viewBox", `${MAPA.vb.x} ${MAPA.vb.y} ${MAPA.vb.w} ${MAPA.vb.h}`);
 }
 window.addEventListener("resize", ()=>{ if (abaAtual==="painel") enquadrarPlanta(false); });
-function ligarZoomPlanta(){
-  const svg = $("#planta"); if(!svg) return;
-  const aplica = () => { const v = MAPA.vb; svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`); };
-  const ponto = ev => { const r = svg.getBoundingClientRect(), v = MAPA.vb, k = Math.max(v.w/r.width, v.h/r.height);
+// Zoom e arrasto das plantas (painel e simulação): roda do mouse, arrastar com um dedo/mouse e pinça com dois dedos.
+// est: {get(): viewBox atual, set(vb), base(): viewBox enquadrado, aplica(), alvo: seletor da estaca clicável}
+function ligarGestos(svg, est){
+  const ponto = (cx, cy, v) => { const r = svg.getBoundingClientRect(), k = Math.max(v.w/r.width, v.h/r.height);
     const ox = (r.width - v.w/k)/2, oy = (r.height - v.h/k)/2;
-    return {x: v.x + (ev.clientX - r.left - ox)*k, y: v.y + (ev.clientY - r.top - oy)*k, k}; };
+    return {x: v.x + (cx - r.left - ox)*k, y: v.y + (cy - r.top - oy)*k, k, ox, oy, r}; };
+  const limita = w => { const b = est.base(); return Math.min(b.w*1.2, Math.max(b.w/40, w)); };
   svg.addEventListener("wheel", ev=>{
     ev.preventDefault();
-    const p = ponto(ev), z = ev.deltaY < 0 ? 0.8 : 1.25, v = MAPA.vb, b = MAPA.base;
-    const w = Math.min(b.w*1.2, Math.max(b.w/40, v.w*z)), h = w*(v.h/v.w);
-    MAPA.vb = {x: p.x - (p.x - v.x)*(w/v.w), y: p.y - (p.y - v.y)*(h/v.h), w, h}; aplica();
+    const v = est.get(), p = ponto(ev.clientX, ev.clientY, v), w = limita(v.w*(ev.deltaY < 0 ? 0.8 : 1.25)), h = w*(v.h/v.w);
+    est.set({x: p.x - (p.x - v.x)*(w/v.w), y: p.y - (p.y - v.y)*(h/v.h), w, h}); est.aplica();
   }, {passive:false});
-  let arr = null;
-  svg.addEventListener("pointerdown", ev=>{ if (ev.button !== 0) return; ev.preventDefault(); window.getSelection()?.removeAllRanges(); arr = {x:ev.clientX, y:ev.clientY, vb:{...MAPA.vb}, k: ponto(ev).k, moveu:false}; });
+  const dedos = new Map();
+  let arr = null, pin = null;
+  const meio = () => { const [a, b] = [...dedos.values()]; return {x: (a.x + b.x)/2, y: (a.y + b.y)/2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1}; };
+  svg.addEventListener("pointerdown", ev=>{
+    if (ev.pointerType==="mouse" && ev.button !== 0) return;
+    ev.preventDefault(); window.getSelection()?.removeAllRanges();
+    dedos.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+    if (dedos.size===1){ arr = {x: ev.clientX, y: ev.clientY, vb: {...est.get()}, k: ponto(ev.clientX, ev.clientY, est.get()).k, moveu: false}; return; }
+    // segundo dedo: começa a pinça (o arrasto de um dedo para)
+    arr = null;
+    const m = meio(), v = est.get();
+    pin = {d0: m.d, v0: {...v}, p: ponto(m.x, m.y, v)};
+    for (const id of dedos.keys()) try { svg.setPointerCapture(id); } catch(e){}
+    svg.classList.add("arrastando");
+  });
   svg.addEventListener("selectstart", ev=>ev.preventDefault());
   svg.addEventListener("pointermove", ev=>{
-    if(!arr) return; const dx = ev.clientX-arr.x, dy = ev.clientY-arr.y;
-    if (!arr.moveu && Math.hypot(dx,dy) < 4) return;
-    if (!arr.moveu){ arr.moveu = true; svg.setPointerCapture(ev.pointerId); svg.classList.add("arrastando"); }
-    MAPA.vb = {...arr.vb, x: arr.vb.x - dx*arr.k, y: arr.vb.y - dy*arr.k}; aplica();
+    if (!dedos.has(ev.pointerId)) return;
+    dedos.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
+    if (pin){
+      if (dedos.size < 2) return;
+      const m = meio(), v0 = pin.v0, w = limita(v0.w*pin.d0/m.d), h = w*(v0.h/v0.w), k = pin.p.k*w/v0.w;
+      // o ponto da planta que estava entre os dedos acompanha os dedos (zoom + arrasto juntos)
+      est.set({x: pin.p.x - (m.x - pin.p.r.left - pin.p.ox)*k, y: pin.p.y - (m.y - pin.p.r.top - pin.p.oy)*k, w, h}); est.aplica();
+      return;
+    }
+    if (!arr) return; const dx = ev.clientX - arr.x, dy = ev.clientY - arr.y;
+    if (!arr.moveu && Math.hypot(dx, dy) < (ev.pointerType==="mouse" ? 4 : 8)) return;
+    if (!arr.moveu){ arr.moveu = true; try { svg.setPointerCapture(ev.pointerId); } catch(e){} svg.classList.add("arrastando"); }
+    est.set({...arr.vb, x: arr.vb.x - dx*arr.k, y: arr.vb.y - dy*arr.k}); est.aplica();
   });
-  const fim = ev => { if (arr && !arr.moveu){ const g = ev.target.closest(".est"); if (g) abrirEstaca(g.dataset.id); } arr = null; svg.classList.remove("arrastando"); };
-  svg.addEventListener("pointerup", fim); svg.addEventListener("pointercancel", ()=>{ arr = null; svg.classList.remove("arrastando"); });
+  const solta = (ev, abrir) => {
+    dedos.delete(ev.pointerId);
+    if (pin){ if (!dedos.size){ pin = null; svg.classList.remove("arrastando"); } arr = null; return; }   // fim da pinça: não abre ficha
+    if (abrir && arr && !arr.moveu){ const g = ev.target.closest(est.alvo); if (g) abrirEstaca(g.dataset.id); }
+    arr = null; svg.classList.remove("arrastando");
+  };
+  svg.addEventListener("pointerup", ev=>solta(ev, true));
+  svg.addEventListener("pointercancel", ev=>solta(ev, false));
+}
+function ligarZoomPlanta(){
+  const svg = $("#planta"); if(!svg) return;
+  ligarGestos(svg, {get: () => MAPA.vb, set: v => { MAPA.vb = v; }, base: () => MAPA.base, alvo: ".est",
+    aplica: () => { const v = MAPA.vb; svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`); }});
 }
 $("#mapa-reset").onclick = () => enquadrarPlanta(true);
 // Girar: botão direito + arrastar (gruda nos múltiplos de 90°) ou botões de 90°
@@ -1696,28 +1729,7 @@ function enquadrarSim(forcar){
 }
 const aplicaVbSim = () => document.querySelectorAll(".sim-svg").forEach(s=>s.setAttribute("viewBox", `${SIM.vb.x} ${SIM.vb.y} ${SIM.vb.w} ${SIM.vb.h}`));
 function ligarZoomSim(){
-  document.querySelectorAll(".sim-svg").forEach(svg=>{
-    const ponto = ev => { const r = svg.getBoundingClientRect(), v = SIM.vb, k = Math.max(v.w/r.width, v.h/r.height);
-      const ox = (r.width - v.w/k)/2, oy = (r.height - v.h/k)/2;
-      return {x: v.x + (ev.clientX - r.left - ox)*k, y: v.y + (ev.clientY - r.top - oy)*k, k}; };
-    svg.addEventListener("wheel", ev=>{
-      ev.preventDefault();
-      const p = ponto(ev), z = ev.deltaY < 0 ? 0.8 : 1.25, v = SIM.vb, b = SIM.base;
-      const w = Math.min(b.w*1.2, Math.max(b.w/40, v.w*z)), h = w*(v.h/v.w);
-      SIM.vb = {x: p.x - (p.x - v.x)*(w/v.w), y: p.y - (p.y - v.y)*(h/v.h), w, h}; aplicaVbSim();
-    }, {passive:false});
-    let arr = null;
-    svg.addEventListener("pointerdown", ev=>{ if (ev.button !== 0) return; ev.preventDefault(); window.getSelection()?.removeAllRanges(); arr = {x:ev.clientX, y:ev.clientY, vb:{...SIM.vb}, k: ponto(ev).k, moveu:false}; });
-    svg.addEventListener("selectstart", ev=>ev.preventDefault());
-    svg.addEventListener("pointermove", ev=>{
-      if (!arr) return; const dx = ev.clientX - arr.x, dy = ev.clientY - arr.y;
-      if (!arr.moveu && Math.hypot(dx, dy) < 4) return;
-      if (!arr.moveu){ arr.moveu = true; svg.setPointerCapture(ev.pointerId); svg.classList.add("arrastando"); }
-      SIM.vb = {...arr.vb, x: arr.vb.x - dx*arr.k, y: arr.vb.y - dy*arr.k}; aplicaVbSim();
-    });
-    const fim = ev => { if (arr && !arr.moveu){ const g = ev.target.closest(".sp"); if (g) abrirEstaca(g.dataset.id); } arr = null; svg.classList.remove("arrastando"); };
-    svg.addEventListener("pointerup", fim); svg.addEventListener("pointercancel", ()=>{ arr = null; svg.classList.remove("arrastando"); });
-  });
+  document.querySelectorAll(".sim-svg").forEach(svg=>ligarGestos(svg, {get: () => SIM.vb, set: v => { SIM.vb = v; }, base: () => SIM.base, alvo: ".sp", aplica: aplicaVbSim}));
 }
 $("#sim-reset").onclick = () => enquadrarSim(true);
 // Girar (como no painel): botão direito + arrastar (gruda nos múltiplos de 90°) ou botões de 90°

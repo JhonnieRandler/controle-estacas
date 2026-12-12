@@ -1,6 +1,6 @@
 rules_version = '2';
 // Regras do Cloud Firestore — projeto otws-csd, banco (default). Valem para TODOS os controles da obra
-// (controle-dragagem e controle-estacas guardam cópias iguais deste arquivo: alterou um, copie para o outro).
+// (controle-dragagem, controle-estacas e painel-gerencial guardam cópias iguais deste arquivo: alterou um, copie para os outros).
 // Cole no console: Firestore Database > Regras > Publicar.
 //
 // Quem pode o quê (login do Firebase Authentication com a conta Google; e-mail verificado pelo Google):
@@ -117,6 +117,12 @@ service cloud.firestore {
           || (controle == 'estacas' && subcolecao == 'planos' && veCronograma());
         allow write: if ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes']);
       }
+    }
+
+    // ---------- painel gerencial (secreto): só administradores ----------
+    // Coleção própria, fora de "controles": nenhuma regra acima (leitura pública, editores) vale para ela.
+    match /gerencial/{caminho=**} {
+      allow read, write: if ehAdmin();
     }
 
     // todo o resto fica fechado até ter regra própria
