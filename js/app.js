@@ -111,8 +111,9 @@ S.apontamentos ||= [];
   const basico = e => String(e.fase_projeto||"").startsWith("Básico");
   const exec = new Map(seedEstacas().filter(e=>!basico(e)).map(e=>[e.id, e]));
   let n = 0;
-  S.estacas = S.estacas.map(e=>{ const x = exec.get(e.id); if (x && basico(e)){ n++; return x; } return e; });
-  if (n && EDITOR) setTimeout(()=>{ salvar(); toast(`Cadastro atualizado: ${n} estacas com cotas de projeto executivo`); }, 600);
+  // troca também quando saiu revisão nova do documento (ex.: DWG-00008-A → A1)
+  S.estacas = S.estacas.map(e=>{ const x = exec.get(e.id); if (x && (basico(e) || x.documento !== e.documento)){ n++; return x; } return e; });
+  if (n && EDITOR) setTimeout(()=>{ salvar(); toast(`Cadastro atualizado: ${n} estacas com a revisão atual do projeto executivo`); }, 600);
 }
 S.itensGrupo ||= {};   // provas de carga das metálicas: {atividadeId: {data}}
 S.blocos ||= {};       // etapas dos blocos das estacas raiz: {"seg|bloco": {ARR, FORMA, ARMCONC}} (datas de conclusão)
