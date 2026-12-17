@@ -194,16 +194,17 @@ export function criarSync(estadoInicial) {
 /** Versão pública do cronograma: só o necessário para o avanço ponderado e o previsto da baseline
     (pesos e datas da baseline). Sem nomes de atividades, sem tendência. */
 export function resumoPublico(crono) {
-  const ativ = (o, comIni) => o && ({ id: o.id, peso: o.peso, bl_fim: o.bl_fim, ...(comIni ? { bl_ini: o.bl_ini } : {}) });
+  // cp: curva diária da linha de base no P6 (a da tendência continua restrita)
+  const ativ = (o, comIni) => o && ({ id: o.id, peso: o.peso, bl_fim: o.bl_fim, ...(comIni ? { bl_ini: o.bl_ini } : {}), ...(o.cp ? { cp: o.cp } : {}) });
   return {
     publico: true,
     grupos: (crono?.grupos || []).map((g) => ({
       grupo: g.grupo, categoria: g.categoria, peso_total: g.peso_total, peso_original: g.peso_original,
       estacas: g.estacas, bl_ini: g.bl_ini, bl_fim: g.bl_fim,
       arrasamento: ativ(g.arrasamento, true),
-      execucao: g.execucao ? { id: g.execucao.id, bl_ini: g.execucao.bl_ini, bl_fim: g.execucao.bl_fim } : null,
+      execucao: g.execucao ? { id: g.execucao.id, bl_ini: g.execucao.bl_ini, bl_fim: g.execucao.bl_fim, ...(g.execucao.cp ? { cp: g.execucao.cp } : {}) } : null,
       extras: (g.extras || []).map((x) => ({ ...ativ(x), nome: /prova/i.test(x.nome || "") ? "Prova de carga" : "Cura do concreto do bloco" })),
-      ...(g.etapas ? { etapas: g.etapas.map((e) => ({ id: e.id, chave: e.chave, peso: e.peso, bl_ini: e.bl_ini, bl_fim: e.bl_fim })) } : {}),
+      ...(g.etapas ? { etapas: g.etapas.map((e) => ({ id: e.id, chave: e.chave, peso: e.peso, bl_ini: e.bl_ini, bl_fim: e.bl_fim, ...(e.cp ? { cp: e.cp } : {}) })) } : {}),
     })),
   };
 }

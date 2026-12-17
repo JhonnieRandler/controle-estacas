@@ -20,7 +20,7 @@ Endereço: **https://jhonnierandler.github.io/controle-estacas/**
 | 3D | todos | estacas em 3D |
 | Estacas | todos | cadastro e situação de cada estaca; blocos das estacas raiz; provas de carga |
 | Apontamentos | todos (lança: editor) | apontamentos de campo por estaca e etapa |
-| Dados / Exportar | todos (importa: editor) | Excel para o Power BI, backup, importação de cadastro, extrato do cronograma e planos |
+| Dados / Exportar | todos (importa: editor) | Excel para o Power BI, backup, importação de cadastro e planos; cronograma em uso (vem do Painel Gerencial) |
 
 ## Acessos
 
@@ -70,7 +70,8 @@ controles/cronograma/cronograma/atividades   P6 da semana (datas e pesos de toda
 
 **Cronograma da semana:** o Painel Gerencial, ao fechar a semana, publica datas e pesos (recurso ponderador) de
 todas as atividades do P6. Este controle usa só as suas, pelo Activity ID, no lugar de um extrato importado.
-Um extrato importado aqui só vale se tiver data de referência mais nova que a do P6 publicado.
+Não há mais importação de extrato aqui. Previstos, tendências e a distribuição das estacas no tempo seguem as curvas
+diárias do recurso ponderador no P6 (acumulado até a data / total de cada atividade).
 
 Agrupado por segmento para cada visita ler ~15 documentos (a cota gratuita conta leituras por documento).
 Cada apontamento é gravado no seu próprio campo (`itens.<id>`): duas pessoas lançando ao mesmo tempo não se

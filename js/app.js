@@ -143,19 +143,19 @@ function idsCrono(){
 function extratoP6(){
   const P = FBD.p6; if (!P?.ativ || !CRONO) return null;
   const ids = idsCrono(), ativ = {};
-  for (const id of ids){ const a = P.ativ[id]; if (a) ativ[id] = {bi: a[0], bf: a[1], ti: a[2], tf: a[3], peso: a[4]}; }
+  for (const id of ids){ const a = P.ativ[id]; if (a) ativ[id] = {bi: a[0], bf: a[1], ti: a[2], tf: a[3], peso: a[4], cp: P.cp?.[id], ct: P.ct?.[id]}; }
   const n = Object.keys(ativ).length;
   return n ? {fonte: P.fonte, importadoEm: new Date(FBD.p6Em || Date.now()).toISOString(), dataRef: P.dataRef, temPeso: true, n, faltando: ids.size - n, ativ, p6: true} : null;
 }
-// usa o mais recente: o P6 publicado pelo Painel Gerencial ou um extrato importado aqui depois dele
-const EXTRATO = (() => { const p = extratoP6(), x = S.cronoExtrato;
-  return p && !(x?.dataRef && x.dataRef > p.dataRef) ? p : x; })();
+// só o cronograma compartilhado (não há mais importação de extrato aqui)
+const EXTRATO = extratoP6();
 function aplicarExtrato(){
   const X = EXTRATO; if (!X?.ativ || !CRONO) return;
   const A = X.ativ;
   const upd = (o, comInicio) => { const a = o && A[o.id]; if (!a) return false;
     if (comInicio && a.bi) o.bl_ini = a.bi; if (a.bf) o.bl_fim = a.bf;
-    if (comInicio && a.ti) o.tend_ini = a.ti; if (a.tf) o.tend_fim = a.tf; return true; };
+    if (comInicio && a.ti) o.tend_ini = a.ti; if (a.tf) o.tend_fim = a.tf;
+    if (a.cp) o.cp = a.cp; if (a.ct) o.ct = a.ct; return true; };
   const minD = l => l.filter(Boolean).sort()[0], maxD = l => l.filter(Boolean).sort().pop();
   for (const g of CRONO.grupos){
     const ex = g.execucao, ar = g.arrasamento, xs = g.extras || [];
@@ -486,8 +486,8 @@ function renderPainel(){
   const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
   const intf = st.filter(s=>s.status==="Interferência").length;
   const pctEt = avancoPond(lista);
-  // previstas até hoje pela baseline: estacas com a execução prevista para terminar até a data
-  const hj = hoje(), prevN = lista.filter(e=>{ const f = PESO.get(e.id)?.exBl?.[1]; return f && f <= hj; }).length;
+  // previstas até hoje pela baseline: estacas cuja data prevista (curva da execução no P6) já passou
+  const hj = hoje(), DT = datasPorEstaca(), prevN = lista.filter(e=>{ const f = DT.get(e.id)?.bl; return f && f <= hj; }).length;
   const dif = (v, casas, suf) => `<b style="color:${v < 0 ? "var(--bad)" : "var(--ok)"}">${v >= 0 ? "+" : ""}${fmt(v, casas)}${suf}</b>`;
   const ids = new Set(lista.map(e=>e.id));
   // estaca parada por interferência: o que foi feito nela fica fora da produção até ser retomada
@@ -1098,10 +1098,33 @@ const somaDias = (iso, n) => { const d = new Date(iso+"T12:00"); d.setDate(d.get
 const segundaDe = iso => { const d = new Date(iso+"T12:00"); const w = (d.getDay()+6)%7; d.setDate(d.getDate()-w); return isoDe(d); };
 let SEMANA = null;
 const difDias = (a, b) => Math.round((new Date(b+"T12:00") - new Date(a+"T12:00"))/864e5);
+/* Curvas diárias do P6 (recurso ponderador), publicadas pelo Painel Gerencial: c = [primeiroDiaISO, v0, v1, ...].
+   Avanço de uma atividade na data = acumulado até a data / total. cp = linha de base, ct = tendência. */
+const CURVA = {bl: "cp", td: "ct"};
+function fracCurva(c, iso){
+  if (!c || c.length < 2) return null;
+  const n = difDias(c[0], iso); let a = 0, t = 0;
+  for (let i = 1; i < c.length; i++){ t += c[i]; if (i - 1 <= n) a += c[i]; }
+  return t ? a/t : null;
+}
+// primeiro dia em que a curva atinge a fração q (0–1) do total
+function diaDaFracao(c, q){
+  let t = 0; for (let i = 1; i < c.length; i++) t += c[i];
+  let a = 0; for (let i = 1; i < c.length; i++){ a += c[i]; if (a >= q*t - 1e-9 && c[i] > 0) return somaDias(c[0], i - 1); }
+  return somaDias(c[0], c.length - 2);
+}
+// avanço previsto de um conjunto de atividades na data, ponderado pelo peso de cada uma (null se faltar curva)
+function fracAtividades(ativs, iso, campo){
+  let W = 0, A = 0;
+  for (const o of ativs){ if (!o || !(o.peso > 0)) continue; const f = fracCurva(o[CURVA[campo]], iso); if (f == null) return null; W += o.peso; A += o.peso*f; }
+  return W ? A/W : null;
+}
+// curva da execução das estacas do grupo (perfuração/cravação), usada para distribuir as estacas no tempo
+const curvaExec = (grupo, k) => GRUPOS.get(grupo)?.execucao?.[CURVA[k]] || null;
 const ordNome = (a, b) => a.estaca.localeCompare(b.estaca, "pt-BR", {numeric:true});
 // Uma data por estaca e por fonte, para que cada estaca entre em uma única semana:
-//  - baseline / tendência: as estacas do grupo do cronograma são distribuídas uniformemente
-//    entre o início da cravação/perfuração e o arrasamento do grupo;
+//  - baseline / tendência: as estacas do grupo do cronograma seguem a curva diária da execução do grupo no P6
+//    (perfuração/cravação); sem a curva, distribuídas uniformemente entre o início da execução e o arrasamento;
 //  - plano de ação (estacas raiz): data de início da estaca no plano;
 //  - realizado: data em que a execução foi concluída (injeção de argamassa / concretagem).
 function datasPorEstaca(){
@@ -1113,8 +1136,8 @@ function datasPorEstaca(){
     const p = PESO.get(lista[0].id), n = lista.length;
     for (const [k, j] of [["bl", p.exBl], ["td", p.exTd]]){
       if (!j[0] || !j[1]) continue;
-      const dur = Math.max(0, difDias(j[0], j[1]));
-      lista.forEach((e, i)=>{ D.get(e.id)[k] = somaDias(j[0], Math.floor((i + 0.5) / n * (dur + 1))); D.get(e.id)["jan_"+k] = j; });
+      const dur = Math.max(0, difDias(j[0], j[1])), c = curvaExec(p.grupo, k);
+      lista.forEach((e, i)=>{ D.get(e.id)[k] = c ? diaDaFracao(c, (i + 0.5) / n) : somaDias(j[0], Math.floor((i + 0.5) / n * (dur + 1))); D.get(e.id)["jan_"+k] = j; });
     }
   }
   for (const e of S.estacas){
@@ -1167,7 +1190,7 @@ function renderSemana(){
   if (temPlano) colunas.push(coluna("Plano de ação (estacas raiz)", "pl", e=>PLANO.get(e.id)?.equipamento || "", g=>esc(g)));
   colunas.push(coluna("Realizado (execução concluída)", "real", e=>nomeSegmento(e.segmento), g=>esc(g)));
   $("#sem-det").innerHTML = `<div class="sem-cols">${colunas.join("")}</div>
-    <p class="muted" style="font-size:12px;margin:10px 0 0">Cada estaca aparece em uma única semana. Baseline e tendência: as estacas de cada grupo do cronograma são distribuídas uniformemente entre o início da cravação/perfuração e o arrasamento do grupo. Plano: data da estaca. Realizado: data de conclusão da injeção (raiz) ou da concretagem (metálicas). Cor: cinza = não iniciada · amarelo = em execução · verde = concluída.</p>`;
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Cada estaca aparece em uma única semana. Baseline e tendência: as estacas de cada grupo do cronograma seguem a curva diária da execução do grupo no P6 (perfuração/cravação). Plano: data da estaca. Realizado: data de conclusão da injeção (raiz) ou da concretagem (metálicas). Cor: cinza = não iniciada · amarelo = em execução · verde = concluída.</p>`;
 }
 $("#t-semanas").addEventListener("click", ev=>{ const tr = ev.target.closest("tr[data-sem]"); if (tr){ SEMANA = tr.dataset.sem; renderSemana(); } });
 $("#sem-ant").onclick = () => { SEMANA = somaDias(SEMANA || segundaDe(hoje()), -7); renderSemana(); };
@@ -1749,7 +1772,9 @@ function janelasCrono(){
     const p = PESO.get(lista[0].id), n = lista.length;
     for (const [k, j] of [["bl", p.exBl], ["td", p.exTd]]){
       if (!j[0] || !j[1]) continue;
-      const d = Math.max(0, difDias(j[0], j[1])) + 1;
+      const d = Math.max(0, difDias(j[0], j[1])) + 1, c = curvaExec(p.grupo, k);
+      if (c){ lista.forEach((e, i)=>{ const ini = diaDaFracao(c, i/n + 1e-6), fim = diaDaFracao(c, (i+1)/n);
+        J.get(e.id)[k] = {ini, fim: fim < ini ? ini : fim}; }); continue; }
       lista.forEach((e, i)=>{ const a = Math.floor(i*d/n), b = Math.max(a, Math.floor((i+1)*d/n)-1);
         J.get(e.id)[k] = {ini: somaDias(j[0], a), fim: somaDias(j[0], b)}; });
     }
@@ -2118,75 +2143,32 @@ $("#i-ataque").onchange = async ev => {
 };
 
 
-/* ----- Importação de um extrato novo do cronograma ----- */
+/* ----- Cronograma em uso (P6 publicado pelo Painel Gerencial) ----- */
 function renderCronoInfo(){
   const X = EXTRATO;
   $("#crono-info").innerHTML = X
-    ? `Em uso: <b>${esc(X.fonte)}</b>${X.dataRef ? ` (data de referência ${fmtData(X.dataRef)})` : ""}, ${X.p6 ? "publicado" : "importado"} em ${fmtData(X.importadoEm.slice(0,10))} · ${X.n} atividades das estacas atualizadas${X.temPeso ? " (datas e pesos)" : " (datas)"}${X.faltando ? ` · <span style="color:var(--bad)">${X.faltando} atividades das estacas não estavam no arquivo (mantidas as datas anteriores)</span>` : ""}.`
-    : `Em uso: extrato embutido <b>${esc(CRONO?.fonte || "")}</b>.`;
-  $("#b-crono-orig").style.display = S.cronoExtrato ? "" : "none";
+    ? `Em uso: <b>${esc(X.fonte)}</b>${X.dataRef ? ` (data de referência ${fmtData(X.dataRef)})` : ""}, publicado em ${fmtData(X.importadoEm.slice(0,10))} · ${X.n} atividades das estacas${X.faltando ? ` · <span style="color:var(--bad)">${X.faltando} atividades das estacas não estão no cronograma publicado (mantidas as datas do cronograma base)</span>` : ""}.`
+    : `Nenhum cronograma publicado pelo Painel Gerencial: em uso o cronograma base <b>${esc(CRONO?.fonte || "")}</b>.`;
 }
-$("#b-crono").onclick = () => { if (typeof XLSX==="undefined") return alert("É necessário internet para ler arquivos .xlsx."); $("#i-crono").click(); };
-$("#b-crono-orig").onclick = () => { if (!confirm("Descartar o extrato importado e voltar ao cronograma publicado pelo Painel Gerencial (ou ao embutido, se não houver)? A página será recarregada.")) return; delete S.cronoExtrato; salvar().then(()=>location.reload()); };
-$("#i-crono").onchange = async ev => {
-  const file = ev.target.files[0]; ev.target.value = ""; if (!file) return;
-  try {
-    let wb;
-    if (/\.(csv|txt)$/i.test(file.name)){ const txt = await file.text(); wb = XLSX.read(txt, {type:"string", FS: (txt.split(";").length > txt.split(",").length ? ";" : ","), cellDates:true}); }
-    else wb = XLSX.read(await file.arrayBuffer(), {cellDates:true});
-    const norm = s => String(s ?? "").trim().toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-    const ehId = c => /^(activity id|id da atividade|id atividade|atividade id|id|codigo|cod\. atividade)$/.test(norm(c));
-    let ws = null, rows = null, hi = -1;
-    for (const n of wb.SheetNames){ const r = XLSX.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:null});
-      const i = r.findIndex(l=>l.some(ehId)); if (i >= 0){ ws = n; rows = r; hi = i; break; } }
-    if (hi < 0) throw new Error('não encontrei a coluna de ID da atividade ("Activity ID" ou "ID").');
-    const H = rows[hi].map(norm), achar = f => H.findIndex(f);
-    const cId = H.findIndex((h, i)=>ehId(rows[hi][i]));
-    const ehBL = h => /^(bl|baseline|linha de base|lb)\b/.test(h);
-    const cBI = achar(h=>ehBL(h) && /(start|inicio)/.test(h)), cBF = achar(h=>ehBL(h) && /(finish|fim|termino)/.test(h));
-    const cTI = achar(h=>!ehBL(h) && /(start|inicio)/.test(h)), cTF = achar(h=>!ehBL(h) && /(finish|fim|termino)/.test(h));
-    const cP = achar(h=>/(budgeted|peso|units)/.test(h));
-    if (cTI < 0 && cTF < 0 && cBI < 0 && cBF < 0) throw new Error('não encontrei colunas de datas ("Start"/"Finish", "Início"/"Fim").');
-    const data = v => { if (v==null || v==="") return null;
-      if (v instanceof Date) return isoDe(new Date(v.getFullYear(), v.getMonth(), v.getDate(), 12));
-      if (typeof v==="number") return isoDe(new Date(Math.round((v - 25569)*864e5) + 12*36e5));
-      const m = /(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(String(v)); if (m) return `${m[3].length===2?"20"+m[3]:m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
-      const m2 = /(\d{4})-(\d{2})-(\d{2})/.exec(String(v)); return m2 ? m2[0] : null; };
-    // atividades usadas pelas estacas
-    const conhecidas = idsCrono();
-    const ativ = {}; let temPeso = false;
-    for (const r of rows.slice(hi+1)){
-      const id = r[cId]==null ? "" : String(r[cId]).trim(); if (!conhecidas.has(id)) continue;
-      const a = {bi: cBI>=0 ? data(r[cBI]) : null, bf: cBF>=0 ? data(r[cBF]) : null, ti: cTI>=0 ? data(r[cTI]) : null, tf: cTF>=0 ? data(r[cTF]) : null};
-      if (cP >= 0 && typeof r[cP]==="number"){ a.peso = r[cP]; temPeso = true; }
-      ativ[id] = a;
-    }
-    const n = Object.keys(ativ).length;
-    if (!n) throw new Error("nenhuma atividade das estacas foi encontrada pelo ID no arquivo.");
-    // data de referência: "AVANÇO 14-11-2026" no nome do projeto, ou a data no nome do arquivo
-    let dataRef = null;
-    for (const r of rows.slice(0, hi+6)) for (const c of r){ const m = /(\d{2})[-/.](\d{2})[-/.](\d{4})/.exec(String(c ?? "")); if (m && /(avan|cronograma|data)/i.test(String(c))){ dataRef = `${m[3]}-${m[2]}-${m[1]}`; break; } }
-    if (!dataRef){ const m = /(\d{2})[-_.](\d{2})(?:[-_.](\d{2,4}))?/.exec(file.name); if (m) dataRef = `${m[3] ? (m[3].length===2 ? "20"+m[3] : m[3]) : hoje().slice(0,4)}-${m[2]}-${m[1]}`; }
-    S.cronoExtrato = {fonte: file.name, importadoEm: new Date().toISOString(), dataRef, temPeso, n, faltando: conhecidas.size - n, ativ};
-    await salvar();
-    alert(`Extrato importado: ${n} de ${conhecidas.size} atividades das estacas atualizadas${temPeso ? " (datas e pesos)" : " (datas)"}.\n\nA página será recarregada para recalcular tendências, pesos, programação e ordem de execução.`);
-    location.reload();
-  } catch(err){ alert("Não foi possível importar o extrato: " + err.message); }
-};
 renderCronoInfo();
 
 /* ===================== MODO RELATÓRIO (folha 16:9 para slides) ===================== */
-// Avanço previsto na data, pelos mesmos pesos do avanço realizado:
-//  - raiz: atividades do bloco cuja data de término (baseline ou tendência) já passou;
-//  - metálicas: proporcional à janela de execução do grupo (início da cravação até o arrasamento)
+// Avanço previsto na data, pelos mesmos pesos do avanço realizado, pelas curvas diárias do P6 (ponderador):
+//  - raiz: atividades do bloco, cada uma com o acumulado da sua curva até a data;
+//  - metálicas: arrasamento e itens do grupo (cura do bloco, provas de carga), idem.
+// Sem as curvas (cronograma antigo): raiz pelas atividades terminadas; metálicas pela janela de execução, linear.
 function previstoPond(es, data, campo){
   const kFim = campo==="bl" ? "bl_fim" : "tend_fim";
   let W = 0, A = 0;
   for (const e of es){
     const x = ganhoEstaca(e); W += x.w;
     const s = C.statusEst[e.id], b = s.bloco && C.blocos[s.bloco];
-    if (b && b.peso > 0 && b.grupo?.etapas){ A += b.grupo.etapas.reduce((t, et)=>t + (et[kFim] && et[kFim] <= data ? et.peso : 0), 0)/b.n; continue; }
+    if (b && b.peso > 0 && b.grupo?.etapas){
+      const f = fracAtividades(b.grupo.etapas, data, campo);
+      A += f != null ? x.w*f : b.grupo.etapas.reduce((t, et)=>t + (et[kFim] && et[kFim] <= data ? et.peso : 0), 0)/b.n; continue; }
     const p = PESO.get(e.id); if (!p) continue;
+    const g = GRUPOS.get(p.grupo), fg = g ? fracAtividades([g.arrasamento, ...(g.extras||[])], data, campo) : null;
+    if (fg != null){ A += x.w*fg; continue; }
     const j = campo==="bl" ? p.exBl : p.exTd; if (!j[0] || !j[1]) continue;
     const f = data >= j[1] ? 1 : data < j[0] ? 0 : (difDias(j[0], data) + 1)/(difDias(j[0], j[1]) + 1);
     A += x.w * f;
