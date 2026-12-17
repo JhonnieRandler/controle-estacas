@@ -413,6 +413,8 @@ function preencherSegmentos(){
     const atual = sel.value;
     sel.innerHTML = `<option value="">Todos os segmentos</option>` + segs.map(s=>`<option ${s===atual?"selected":""}>${esc(s)}</option>`).join("");
   });
+  const on = segsSel().split(",").filter(Boolean);
+  $("#p-seg").innerHTML = `<button data-v="" class="${on.length ? "" : "on"}">Todos</button>` + segs.map(s=>`<button data-v="${esc(s)}" class="${on.includes(s) ? "on" : ""}">${esc(s)}</button>`).join("");
 }
 
 /* ===== Filtros (área e disciplina) ===== */
@@ -420,11 +422,26 @@ const AREA = {conv: e=>e.segmento!=="04", exp: e=>e.segmento==="04"};
 const AREA_NOME = {"":"Toda a laje", conv:"Laje convencional", exp:"Expansão da laje"};
 const DISC_NOME = {"":"Todas as estacas", RAIZ:"Estaca raiz Ø410", "1016":"Metálica Ø1016", "1219":"Metálica Ø1219"};
 const valorSeg = id => document.querySelector(`#${id} button.on`)?.dataset.v || "";
-const filtraEstacas = (area, disc, seg) => S.estacas.filter(e=>(!area || AREA[area](e)) && (!disc || tipoChave(e)===disc) && (!seg || e.segmento===seg));
+// seg: um segmento ou vários separados por vírgula ("01A,04")
+const filtraEstacas = (area, disc, seg) => { const sg = seg ? seg.split(",") : null;
+  return S.estacas.filter(e=>(!area || AREA[area](e)) && (!disc || tipoChave(e)===disc) && (!sg || sg.includes(e.segmento))); };
+const segsSel = () => [...document.querySelectorAll("#p-seg button.on")].map(b=>b.dataset.v).filter(Boolean).join(",");
+const nomeSegs = seg => seg ? (seg.includes(",") ? "Segmentos " + seg.split(",").join(", ") : "Segmento " + nomeSegmento(seg)) : "";
+// filtros conectados: área → disciplina → segmentos; opção que não teria estaca fica desativada e sai da seleção
+function conectarFiltros(){
+  const area = valorSeg("p-area"); let disc = valorSeg("p-disc");
+  document.querySelectorAll("#p-disc button").forEach(b=>{ b.disabled = !!b.dataset.v && !filtraEstacas(area, b.dataset.v, "").length; });
+  if (disc && !filtraEstacas(area, disc, "").length){ relSeg("p-disc", ""); disc = ""; }
+  document.querySelectorAll("#p-seg button").forEach(b=>{ b.disabled = !!b.dataset.v && !filtraEstacas(area, disc, b.dataset.v).length; if (b.disabled) b.classList.remove("on"); });
+  if (!document.querySelector("#p-seg button.on")) document.querySelector('#p-seg button[data-v=""]')?.classList.add("on");
+}
 const nomeSegmento = sg => sg==="04" ? "04 · Expansão" : sg;
 document.querySelectorAll(".seg-group").forEach(g=>g.addEventListener("click", ev=>{
   const b = ev.target.closest("button"); if(!b) return;
-  g.querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b));
+  if (g.classList.contains("multi") && b.dataset.v){   // vários segmentos: cada botão liga/desliga; nenhum = todos
+    b.classList.toggle("on"); const algum = g.querySelector("button.on[data-v]:not([data-v=''])");
+    g.querySelector('button[data-v=""]').classList.toggle("on", !algum);
+  } else g.querySelectorAll("button").forEach(x=>x.classList.toggle("on", x===b));
   if (g.id.startsWith("p-")) renderPainel(); else if (g.id.startsWith("sim-")) { pararSim(); renderSim(); } else renderSemana();
 }));
 
@@ -444,7 +461,8 @@ const avancoPond = es => { let W = 0, A = 0;
   for (const e of es){ const x = ganhoEstaca(e); W += x.w; A += x.g; }
   return W ? A/W : 0; };
 function renderPainel(){
-  const area = valorSeg("p-area"), disc = valorSeg("p-disc"), seg = $("#p-seg").value;
+  conectarFiltros();
+  const area = valorSeg("p-area"), disc = valorSeg("p-disc"), seg = segsSel();
   const lista = filtraEstacas(area, disc, seg);
   const st = lista.map(e=>C.statusEst[e.id]);
   const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
@@ -626,9 +644,14 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
   const conv = Object.keys(E.segAB).filter(sg=>sg!=="04").sort(ordSeg);
   conv.forEach((sg, i)=>{ const nx = conv[i+1], A = faixa(sg), B = nx && faixa(nx); if (!A || !B || B[0] - A[1] > 14) return;
     const m = (A[1] + B[0])/2; (lims[sg] ||= {}).a1 = m; (lims[nx] ||= {}).a0 = m; });
+  const pad = 2.6, polis = {};
+  for (const sg of Object.keys(E.segAB)) if (sg !== "04") polis[sg] = contornoSeg(E.segPts[sg], pad, lims[sg]);
+  // a diagonal vem sempre do 01A completo, mesmo com a expansão filtrada sozinha ou só um tipo de estaca
+  if (E.segPts["04"]){ const p01 = estruturaPlanta(S.estacas.filter(e=>e.segmento==="01A"), G.P, G).segPts["01A"];
+    polis["04"] = contornoExp(E.segPts["04"], pad, p01 && contornoSeg(p01, pad, {})); }
   for (const sg of Object.keys(E.segAB).sort(ordSeg)){
-    const exp = sg==="04", pad = 2.6;
-    o += `<polygon class="seg" points="${contornoSeg(E.segPts[sg], pad, lims[sg]).map(([a, b])=>G.deAB(a, b)).map(q=>`${f(q.x)},${f(q.y)}`).join(" ")}" stroke-linejoin="round" ${pinta(exp ? pal.exp : pal.seg, exp ? pal.expL : pal.segL)} stroke-width="0.35"/>`;
+    const exp = sg==="04";
+    o += `<polygon class="seg" points="${polis[sg].map(([a, b])=>G.deAB(a, b)).map(q=>`${f(q.x)},${f(q.y)}`).join(" ")}" stroke-linejoin="round" ${pinta(exp ? pal.exp : pal.seg, exp ? pal.expL : pal.segL)} stroke-width="0.35"/>`;
   }
   // malha: eixos (números no topo) e linhas (letras à esquerda), todos com a mesma inclinação
   const linhaMalha = (p1, p2, pl, rot) => `<line x1="${f(p1.x)}" y1="${f(p1.y)}" x2="${f(p2.x)}" y2="${f(p2.y)}" ${pinta("none", pal.malha)} stroke-width="0.18" stroke-dasharray="1.6 0.8 0.3 0.8"/>`
@@ -664,6 +687,20 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
 // primeira e a última estaca de cada eixo em linha reta e viram degrau onde o eixo é mais curto (dente).
 // Com estacas raiz (segmentos de arranque, 01A e 04): envoltória de todas as estacas, afastada de pad.
 // lim: {a0, a1} divisas com os segmentos vizinhos (metade do vão entre os eixos), para encostarem sem vão nem sobreposição
+// expansão: retângulo na malha, com a lateral esquerda na mesma reta da diagonal das raiz do 01A (quando ele existe)
+function contornoExp(Q, pad, p01A){
+  const a0 = Math.min(...Q.map(q=>q.a)) - pad, a1 = Math.max(...Q.map(q=>q.a)) + pad, b1 = Math.max(...Q.map(q=>q.b)) + pad;
+  let b0 = Math.min(...Q.map(q=>q.b)) - pad;
+  // diagonal do 01A: a aresta mais comprida que anda nos dois sentidos
+  const dg = p01A && p01A.map((p, i)=>[p, p01A[(i+1) % p01A.length]]).filter(([p, q])=>Math.abs(q[0]-p[0]) > 3 && Math.abs(q[1]-p[1]) > 3)
+    .sort((x, y)=>Math.hypot(y[1][0]-y[0][0], y[1][1]-y[0][1]) - Math.hypot(x[1][0]-x[0][0], x[1][1]-x[0][1]))[0];
+  if (!dg) return [[a0, b0], [a1, b0], [a1, b1], [a0, b1]];
+  b0 = Math.min(b0, Math.max(...p01A.map(q=>q[1])));   // topo encostado na base do 01A
+  const [p, q] = dg, k = (q[0]-p[0])/(q[1]-p[1]);
+  // reta a = c + k·b; c recua se alguma estaca da expansão ficaria de fora
+  const c = Math.min(p[0] - k*p[1], ...Q.map(e=>e.a - pad - k*e.b));
+  return [[c + k*b0, b0], [a1, b0], [a1, b1], [c + k*b1, b1]];
+}
 function contornoSeg(pts, pad, lim = {}){
   if (pts.some(q=>q.col == null)){
     // cada estaca vira um quadrado na malha: bordas retas e cantos em esquadro, como nos outros segmentos
@@ -696,7 +733,9 @@ function contornoSeg(pts, pad, lim = {}){
       if (Math.abs(da) > 3*pad && Math.abs(db) > 3*pad && da*db < 0){
         const c1 = [p[0], q[1]], c2 = [q[0], p[1]], d = c => Math.hypot(c[0]-ca, c[1]-cb);
         o.push(d(c1) < d(c2) ? c1 : c2); } });
-    return o;
+    // base e lado direito retos: o que ficou perto deles (desalinho dos eixos, degrau) vai para a reta
+    const bMx = Math.max(...o.map(q=>q[1])), aMx = Math.max(...o.map(q=>q[0]));
+    return o.map(([a, b])=>[a > aMx - 4 ? aMx : a, b > bMx - 3 ? bMx : b]);
   }
   const g = new Map(); for (const q of pts) (g.get(q.col) || g.set(q.col, []).get(q.col)).push(q);
   const col = [...g.values()].sort((x, y)=>x[0].a - y[0].a);
@@ -752,7 +791,7 @@ function renderMapa(sel, info){
   }
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
-  const recorte = [AREA_NOME[info.area], DISC_NOME[info.disc], info.seg?("Segmento "+nomeSegmento(info.seg)):""].filter(Boolean).join(" · ");
+  const recorte = [AREA_NOME[info.area], DISC_NOME[info.disc], nomeSegs(info.seg)].filter(Boolean).join(" · ");
   $("#mapa-svg").innerHTML = `<svg id="planta" viewBox="${f(vb.x)} ${f(vb.y)} ${f(vb.w)} ${f(vb.h)}" font-family="Segoe UI,Arial,sans-serif" preserveAspectRatio="xMidYMid meet">${o}</svg>
     <div class="carimbo">
       <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – AVANÇO</b><span>Laje estaqueada · Terminal de contêineres</span></div>
@@ -981,7 +1020,6 @@ $("#t-itens").addEventListener("change", ev=>{
 });
 ["#f-busca","#f-tipo","#f-status"].forEach(s=>$(s).addEventListener("input", renderEstacas));
 $("#f-seg").addEventListener("input", ()=>{ renderEstacas(); renderBlocos(); renderItens(); });
-$("#p-seg").addEventListener("input", renderPainel);
 $("#t-estacas").addEventListener("click", ev=>{ const tr = ev.target.closest("tr[data-id]"); if(tr) abrirEstaca(tr.dataset.id); });
 
 function nomeEtapa(id){ for(const t in ETAPAS){ const x = ETAPAS[t].find(e=>e.id===id); if(x) return x.nome; } return id; }
@@ -2086,9 +2124,14 @@ function svgPlanta(es, W, H){
 }
 function renderRelatorio(){
   $("#rel-folha").classList.toggle("com-fundo", $("#rel-fundo").checked);
-  const area = valorSeg("p-area"), disc = valorSeg("p-disc"), seg = $("#p-seg").value;
+  const area = valorSeg("p-area"), disc = valorSeg("p-disc"), seg = segsSel();
   $("#rel-area").value = area; $("#rel-disc").value = disc;
-  $("#rel-seg").innerHTML = $("#p-seg").innerHTML; $("#rel-seg").value = seg;
+  [...$("#rel-disc").options].forEach(o=>{ o.disabled = !!document.querySelector(`#p-disc button[data-v="${o.value}"]`)?.disabled; });
+  // mesmas opções do Painel; a combinação de vários segmentos entra como uma opção a mais
+  const bts = [...document.querySelectorAll("#p-seg button")];
+  $("#rel-seg").innerHTML = bts.map(b=>`<option value="${esc(b.dataset.v)}" ${b.disabled ? "disabled" : ""}>${b.dataset.v ? esc(b.dataset.v) : "Todos os segmentos"}</option>`).join("")
+    + (seg.includes(",") ? `<option value="${esc(seg)}">${esc(seg.split(",").join(" + "))}</option>` : "");
+  $("#rel-seg").value = seg;
   const lista = filtraEstacas(area, disc, seg), hj = hoje();
   const st = lista.map(e=>C.statusEst[e.id]);
   const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
@@ -2096,7 +2139,7 @@ function renderRelatorio(){
   const pc = v => fmt(v*100, 2) + "%";
   const av = avancoPond(lista), bl = previstoPond(lista, hj, "bl"), td = VE_CRON ? previstoPond(lista, hj, "td") : null;
   const desvio = (r, p) => { const d = (r - p)*100; return `<span class="${d < -0.005 ? "rf-neg" : "rf-pos"}">${d >= 0 ? "+" : ""}${fmt(d, 2)} p.p.</span>`; };
-  const recorte = [AREA_NOME[area], DISC_NOME[disc], seg ? "Segmento " + nomeSegmento(seg) : ""].filter(Boolean).join(" · ");
+  const recorte = [AREA_NOME[area], DISC_NOME[disc], nomeSegs(seg)].filter(Boolean).join(" · ");
   // barra com marcadores de previsto
   const barra = (r, b, t, alta) => `<div class="rf-barra${alta ? " alta" : ""}"><i style="width:${Math.min(100, r*100)}%"></i>
     <b class="mk-bl" style="left:${Math.min(100, b*100)}%" title="Baseline"></b>${t == null ? "" : `<b class="mk-td" style="left:${Math.min(100, t*100)}%" title="Tendência"></b>`}</div>`;
@@ -2223,7 +2266,8 @@ document.addEventListener("keydown", ev=>{ if (ev.key==="Escape" && !$("#rel").h
 const relSeg = (grupo, v) => document.querySelectorAll(`#${grupo} button`).forEach(b=>b.classList.toggle("on", (b.dataset.v||"")===v));
 $("#rel-area").onchange = ev => { relSeg("p-area", ev.target.value); renderPainel(); renderRelatorio(); };
 $("#rel-disc").onchange = ev => { relSeg("p-disc", ev.target.value); renderPainel(); renderRelatorio(); };
-$("#rel-seg").onchange = ev => { $("#p-seg").value = ev.target.value; renderPainel(); renderRelatorio(); };
+$("#rel-seg").onchange = ev => { const v = ev.target.value.split(",");
+  document.querySelectorAll("#p-seg button").forEach(b=>b.classList.toggle("on", v.includes(b.dataset.v))); renderPainel(); renderRelatorio(); };
 // imagem PNG da folha (html2canvas, baixado na primeira vez)
 function carregarScript(src){ return new Promise((ok, erro)=>{ if ([...document.scripts].some(s=>s.src===src)) return ok();
   const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = erro; document.head.appendChild(s); }); }

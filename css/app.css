@@ -86,6 +86,7 @@ input:disabled,select:disabled{opacity:.6}
 .seg-group button{font:inherit;font-size:13px;border:0;border-right:1px solid var(--line);background:var(--card);color:var(--ink);padding:5px 10px;cursor:pointer}
 .seg-group button:last-child{border-right:0}
 .seg-group button.on{background:var(--brand);color:var(--brand-ink)}
+.seg-group button:disabled{opacity:.35;cursor:not-allowed}
 
 /* ---------- cartões e indicadores ---------- */
 .grid{display:grid;gap:10px}
