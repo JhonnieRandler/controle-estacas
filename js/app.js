@@ -831,7 +831,9 @@ function desenhoFundo(G, cor = "var(--muted)"){
   const {c, s_, mx, my} = G, a = G.rot*Math.PI/180, ca = Math.cos(a), sa = Math.sin(a);
   const tx = (F.E0-mx)*c + (F.N0-my)*s_, ty = (F.E0-mx)*s_ - (F.N0-my)*c;   // planta: x = c·dE + s·dN, y = s·dE − c·dN
   const m = [ca*c - sa*s_, sa*c + ca*s_, ca*s_ + sa*c, sa*s_ - ca*c, ca*tx - sa*ty, sa*tx + ca*ty].map(v=>+v.toFixed(6));
-  return `<path class="fundo" transform="matrix(${m.join(" ")})" d="${F.d}" fill="none" stroke="${cor}" stroke-width="0.6" vector-effect="non-scaling-stroke" opacity="0.45" pointer-events="none"/>`;
+  return `<path class="fundo" transform="matrix(${m.join(" ")})" d="${F.d}" fill="none" stroke="${cor}" stroke-width="0.6" vector-effect="non-scaling-stroke" opacity="0.45" pointer-events="none"/>`
+    // península (dragagem): contorno bem leve, só de referência
+    + (F.pen ? `<path class="fundo" transform="matrix(${m.join(" ")})" d="${F.pen}" fill="none" stroke="${cor}" stroke-width="0.5" vector-effect="non-scaling-stroke" opacity="0.25" pointer-events="none"/>` : "");
 }
 $("#mapa-fundo").onchange = () => { if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
 // ---- filme da planta (como o "Reproduzir" do Controle de Dragagem): um dia por passo, do 1º apontamento até hoje ----
