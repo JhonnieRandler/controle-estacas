@@ -115,6 +115,7 @@ S.apontamentos ||= [];
   S.estacas = S.estacas.map(e=>{ const x = exec.get(e.id); if (x && (basico(e) || x.documento !== e.documento)){ n++; return x; } return e; });
   if (n && EDITOR) setTimeout(()=>{ salvar(); toast(`Cadastro atualizado: ${n} estacas com a revisão atual do projeto executivo`); }, 600);
 }
+S.equipamentos ||= {};   // equipamentos cadastrados (aba Dados): {id: {nome, tipo, ativo}}
 S.itensGrupo ||= {};   // provas de carga das metálicas: {atividadeId: {data}}
 S.blocos ||= {};       // etapas dos blocos das estacas raiz: {"seg|bloco": {ARR, FORMA, ARMCONC}} (datas de conclusão)
 { // migração: arrasamento lançado por estaca raiz (RA) passa a ser do bloco
@@ -262,7 +263,7 @@ function salvar(){
 }
 // alguém gravou no Firebase (ou outra aba): atualiza a tela ao vivo
 window.aoAtualizarDados = novo => {
-  Object.assign(S, novo); S.itensGrupo ||= {}; S.blocos ||= {}; S.apontamentos ||= [];
+  Object.assign(S, novo); S.itensGrupo ||= {}; S.blocos ||= {}; S.apontamentos ||= []; S.equipamentos ||= {};
   render();
   if (!$("#rel").hidden) renderRelatorio();
 };
@@ -1045,7 +1046,7 @@ function linhaApont(a, comEstaca){
   const e = estacaPorId(a.estacaId), r = C.res[a.id] || {};
   return `<tr><td>${fmtData(a.data)}</td>${comEstaca?`<td><b>${esc(e?e.estaca:"?")}</b> <span class="muted">${esc(e?nomeSegmento(e.segmento):"")}</span></td>`:""}<td>${esc(nomeEtapa(a.etapa))}${r.invalido?'<br><span class="ap-inv">após a conclusão da etapa – não contabilizado</span>':""}</td>
     <td>${esc(a.hi||"")}–${esc(a.hf||"")}</td><td class="num">${fmt(r.horas,2)}</td><td class="num">${fmt(r.cotaIni)}</td><td class="num">${fmt(a.cota)}</td><td class="num">${fmt(r.metros)}</td>
-    <td class="num">${fmt(r.prod)}</td><td class="num">${fmt(a.volume)}</td><td>${esc(a.equipamento||"")}</td><td>${esc(a.equipe||"")}</td><td>${a.concluida?"✔":""}</td>
+    <td class="num">${fmt(r.prod)}</td><td class="num">${fmt(a.volume)}</td><td>${esc(nomeEquip(a))}</td><td>${esc(a.equipe||"")}</td><td>${a.concluida?"✔":""}</td>
     <td style="white-space:normal;min-width:140px">${esc(a.obs||"")}</td>
     <td>${EDITOR ? `<button class="btn sec sm" data-edit="${a.id}">Editar</button> <button class="btn danger sm" data-del="${a.id}">Excluir</button>` : ""}</td></tr>`;
 }
@@ -1055,7 +1056,7 @@ function renderLanc(){
   const de = $("#l-de").value, ate = $("#l-ate").value, q = $("#l-busca").value.trim().toLowerCase();
   const lista = S.apontamentos.filter(a=>{
     const e = estacaPorId(a.estacaId);
-    return (!de || a.data>=de) && (!ate || a.data<=ate) && (!q || [e?.estaca, e?.segmento, a.equipamento, a.equipe, a.obs, nomeEtapa(a.etapa)].join(" ").toLowerCase().includes(q));
+    return (!de || a.data>=de) && (!ate || a.data<=ate) && (!q || [e?.estaca, e?.segmento, nomeEquip(a), a.equipe, a.obs, nomeEtapa(a.etapa)].join(" ").toLowerCase().includes(q));
   }).sort((x,y)=>(y.data+(y.hi||"")).localeCompare(x.data+(x.hi||"")));
   $("#l-count").textContent = `${lista.length} apontamentos`;
   $("#t-lanc").innerHTML = cabApont(true) + `<tbody>${lista.map(a=>linhaApont(a,true)).join("") || '<tr><td colspan="15" class="muted">Nenhum apontamento. Abra uma estaca (aba Estacas, planta ou 3D) para lançar.</td></tr>'}</tbody>`;
@@ -1172,7 +1173,14 @@ function abrirEstaca(id, editar){
   const bloqueada = t => !!conclPor[t] && !(editar && editar.etapa===t && !C.res[editar.id]?.invalido);
   const livres = ets.filter(t=>!bloqueada(t.id));
   const a = editar || {data: hoje(), etapa: (livres.find(t=>t.id===s.proxEtapa?.id) || livres[0] || ets[0]).id};
-  const ultimoEquip = [...S.apontamentos].reverse().find(x=>x.etapa===a.etapa && x.equipamento);
+  const tipoE = e.tipo==="RAIZ" ? "RAIZ" : "METALICA";
+  const ultimoEquip = [...S.apontamentos].reverse().find(x=>x.etapa===a.etapa && S.equipamentos[x.equipamentoId] && S.equipamentos[x.equipamentoId].ativo!==false && (S.estacas.find(y=>y.id===x.estacaId)?.tipo==="RAIZ") === (tipoE==="RAIZ"));
+  // lista por ID: equipamentos ativos do tipo da estaca; o do próprio apontamento entra mesmo se inativo,
+  // e um nome antigo digitado (sem cadastro) aparece como "txt:<nome>" para não se perder ao editar
+  const eqAtual = editar ? (a.equipamentoId || (a.equipamento ? "txt:" + a.equipamento : "")) : ultimoEquip?.equipamentoId || "";
+  const eqOpts = Object.entries(S.equipamentos).filter(([id, q])=>id===eqAtual || (q.ativo!==false && (!q.tipo || q.tipo===tipoE)))
+    .map(([id, q])=>[id, q.nome]).sort((x, y)=>x[1].localeCompare(y[1], "pt-BR", {numeric: true}));
+  if (eqAtual.startsWith("txt:")) eqOpts.push([eqAtual, eqAtual.slice(4) + " (sem cadastro)"]);
   $("#dlg-t").innerHTML = `${esc(e.estaca)} <span class="muted" style="font-weight:400">· ${tipoNome(e)} · Segmento ${esc(nomeSegmento(e.segmento))} · ${esc(e.bloco_eixo)}</span>`;
   const sp = (l,v) => `<div><span>${l}</span>${v}</div>`;
   const semForm = !EDITOR || (!editar && !livres.length);
@@ -1217,14 +1225,13 @@ function abrirEstaca(id, editar){
       <label data-m="cota">Cota inicial (m) <small>opcional</small><input name="cotaIni" inputmode="decimal" value="${a.cotaIni??""}" placeholder="auto"></label>
       <label data-m="cota">Cota atingida (m)<input name="cota" inputmode="decimal" value="${a.cota??""}" placeholder="ex.: -19,90"></label>
       <label data-m="volume">Volume (m³)<input name="volume" inputmode="decimal" value="${a.volume??""}"></label>
-      <label>Equipamento<input name="equipamento" list="dl-equip" value="${esc(a.equipamento ?? (editar?"":ultimoEquip?.equipamento||""))}"></label>
+      <label>Equipamento<select name="equipamento"><option value="">${eqOpts.length ? "— sem equipamento —" : "— cadastre na aba Dados —"}</option>${eqOpts.map(([v, n])=>`<option value="${esc(v)}" ${v===eqAtual?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
       <label>Equipe / encarregado<input name="equipe" list="dl-equipe" value="${esc(a.equipe ?? (editar?"":ultimoEquip?.equipe||""))}"></label>
       <label class="full">Observações / ocorrências<textarea name="obs" rows="2">${esc(a.obs||"")}</textarea></label>
       <label class="chk full"><input type="checkbox" name="concluida" ${a.concluida?"checked":""}> Etapa concluída nesta estaca</label>
       <div class="full muted" id="frm-info" style="font-size:12px"></div>
       <div class="actions">${editar?'<button type="button" class="btn sec" id="frm-cancel">Cancelar edição</button>':""}<button class="btn" type="submit">${editar?"Salvar alterações":"Lançar apontamento"}</button></div>
     </form>
-    <datalist id="dl-equip">${[...new Set(S.apontamentos.map(x=>x.equipamento).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join("")}</datalist>
     <datalist id="dl-equipe">${[...new Set(S.apontamentos.map(x=>x.equipe).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join("")}</datalist>`;
   const frm = $("#frm");
   const ajusta = () => {
@@ -1260,7 +1267,8 @@ function abrirEstaca(id, editar){
       cotaIni: et.medida==="cota" ? num(f.get("cotaIni")) : null,
       cota: et.medida==="cota" ? num(f.get("cota")) : null,
       volume: et.medida==="volume" ? num(f.get("volume")) : null,
-      equipamento: f.get("equipamento").trim(), equipe: f.get("equipe").trim(), obs: f.get("obs").trim(),
+      ...(v => v.startsWith("txt:") ? {equipamento: v.slice(4)} : v ? {equipamentoId: v} : {})(f.get("equipamento")),
+      equipe: f.get("equipe").trim(), obs: f.get("obs").trim(),
       concluida: f.get("concluida")==="on", criadoEm: editar?.criadoEm || new Date().toISOString(), alteradoEm: new Date().toISOString()
     };
     if (!reg.data) return alert("Informe a data.");
@@ -1417,6 +1425,7 @@ const V3D = {
 
 /* ===================== DADOS ===================== */
 function renderDados(){
+  renderEquipamentos();
   const segs = segmentos();
   const datas = S.apontamentos.map(a=>a.data).sort();
   const nBas = S.estacas.filter(ehBasico).length;
@@ -1424,6 +1433,49 @@ function renderDados(){
   $("#resumo-dados").innerHTML = `${S.estacas.length} estacas cadastradas (${S.estacas.length-nBas} de projeto executivo, ${nBas} de projeto básico)<br>Segmentos: ${segs.map(s=>`${esc(s)} (${S.estacas.filter(e=>e.segmento===s).length})`).join(", ")}<br>${S.apontamentos.length} apontamentos${datas.length?` de ${fmtData(datas[0])} a ${fmtData(datas[datas.length-1])}`:""}`;
 }
 
+/* ===== Equipamentos (aba Dados) ===== */
+// o apontamento guarda equipamentoId; "equipamento" (nome digitado) só sobra em lançamentos antigos sem cadastro
+function nomeEquip(a){ return S.equipamentos[a.equipamentoId]?.nome || a.equipamento || ""; }
+// lançamentos antigos com nome digitado igual ao de um equipamento cadastrado passam a apontar para o ID
+function vincularEquip(){ const porNome = new Map(Object.entries(S.equipamentos).map(([id, q])=>[q.nome.trim().toLowerCase(), id])); let n = 0;
+  for (const a of S.apontamentos){ const id = !a.equipamentoId && a.equipamento && porNome.get(a.equipamento.trim().toLowerCase());
+    if (id){ a.equipamentoId = id; delete a.equipamento; n++; } }
+  return n; }
+if (EDITOR && vincularEquip()) setTimeout(()=>salvar(), 600);
+const TIPO_EQ = {RAIZ: "Estacas raiz", METALICA: "Estacas metálicas", "": "Todas"};
+function renderEquipamentos(){
+  const usos = id => S.apontamentos.filter(a=>a.equipamentoId===id).length;
+  const eqs = Object.entries(S.equipamentos).sort(([, x], [, y])=>x.nome.localeCompare(y.nome, "pt-BR", {numeric: true}));
+  $("#eq-lista").innerHTML = eqs.length ? `<table><thead><tr><th>Equipamento</th><th>Usado em</th><th class="num">Apontamentos</th><th></th></tr></thead><tbody>${eqs.map(([id, q])=>{ const n = usos(id);
+    return `<tr${q.ativo===false ? ' class="muted"' : ""}><td>${esc(q.nome)}${q.ativo===false ? " (inativo)" : ""}</td><td>${TIPO_EQ[q.tipo||""]}</td><td class="num">${n}</td><td>${EDITOR ? `<button class="btn sec sm" data-eq-nome="${id}">Renomear</button> <button class="btn sec sm" data-eq-ativo="${id}">${q.ativo===false ? "Reativar" : "Desativar"}</button>${n ? "" : ` <button class="btn danger sm" data-eq-del="${id}">Excluir</button>`}` : ""}</td></tr>`; }).join("")}</tbody></table>`
+    : '<p class="muted">Nenhum equipamento cadastrado.</p>';
+  const sel = $("#eq-massa [name=eq]"), v = sel.value;
+  sel.innerHTML = eqs.filter(([, q])=>q.ativo!==false).map(([id, q])=>`<option value="${esc(id)}">${esc(q.nome)}</option>`).join(""); if (v) sel.value = v;
+  if (!$("#eq-massa [name=ate]").value) $("#eq-massa [name=ate]").value = hoje();
+}
+$("#eq-novo").onsubmit = ev => { ev.preventDefault(); const f = new FormData(ev.target), nome = f.get("nome").trim(); if (!nome) return;
+  if (Object.values(S.equipamentos).some(q=>q.nome.toLowerCase()===nome.toLowerCase())) return alert("Já existe um equipamento com esse nome.");
+  S.equipamentos[uid()] = {nome, tipo: f.get("tipo"), ativo: true}; ev.target.reset(); vincularEquip(); salvar(); render(); };
+$("#eq-lista").onclick = ev => { const b = ev.target.closest("button"); if (!b) return;
+  if (b.dataset.eqDel){ if (!confirm(`Excluir ${S.equipamentos[b.dataset.eqDel].nome}?`)) return; delete S.equipamentos[b.dataset.eqDel]; }
+  else if (b.dataset.eqAtivo){ const q = S.equipamentos[b.dataset.eqAtivo]; q.ativo = q.ativo===false; }
+  else if (b.dataset.eqNome){ const q = S.equipamentos[b.dataset.eqNome], novo = prompt("Novo nome do equipamento:", q.nome)?.trim();
+    if (!novo || novo===q.nome) return;
+    if (Object.entries(S.equipamentos).some(([id, x])=>id!==b.dataset.eqNome && x.nome.toLowerCase()===novo.toLowerCase())) return alert("Já existe um equipamento com esse nome.");
+    q.nome = novo; }   // os apontamentos guardam o ID: todos passam a mostrar o nome novo
+  salvar(); render(); };
+// atribuição em massa: ex.: todas as raiz lançadas até hoje foram da Perfuratriz 1
+const alvosEquip = f => { const tipo = f.get("tipo"), de = f.get("de"), ate = f.get("ate"), so = f.get("soVazios")==="on";
+  const tp = new Map(S.estacas.map(e=>[e.id, e.tipo==="RAIZ" ? "RAIZ" : "METALICA"]));
+  return S.apontamentos.filter(a=>(!tipo || tp.get(a.estacaId)===tipo) && (!de || a.data >= de) && (!ate || a.data <= ate) && (!so || !nomeEquip(a))); };
+$("#eq-massa").oninput = ev => { const l = alvosEquip(new FormData(ev.currentTarget)); $("#eq-massa-info").textContent = `${l.length} apontamento(s) nesse filtro.`; };
+$("#eq-massa").onsubmit = ev => { ev.preventDefault(); const f = new FormData(ev.target), eqId = f.get("eq"), nome = S.equipamentos[eqId]?.nome, l = alvosEquip(f);
+  if (!nome) return alert("Cadastre o equipamento antes.");
+  if (!l.length) return alert("Nenhum apontamento nesse filtro.");
+  const troca = l.filter(a=>nomeEquip(a) && a.equipamentoId!==eqId).length;
+  if (!confirm(`Marcar ${l.length} apontamento(s) com o equipamento "${nome}"?${troca ? `\n${troca} deles já têm outro equipamento, que será substituído.` : ""}`)) return;
+  const agora = new Date().toISOString(); l.forEach(a=>{ a.equipamentoId = eqId; delete a.equipamento; a.alteradoEm = agora; });
+  salvar(); render(); $("#eq-massa-info").textContent = `${l.length} apontamento(s) marcados com "${nome}".`; };
 function tabelas(){
   C = calcular();
   // datas em horário local ao meio-dia: evita deslocamento de fuso ao gravar no Excel
@@ -1497,7 +1549,7 @@ function tabelas(){
       Data: d(a.data), HoraInicio: a.hi||null, HoraFim: a.hf||null, Duracao_h: r.horas!=null?+r.horas.toFixed(3):null,
       CotaInicial_m: r.cotaIni, CotaAtingida_m: a.cota, Metros: r.metros, Produtividade_m_h: r.prod!=null?+r.prod.toFixed(3):null,
       Volume_m3: a.volume, Produtividade_m3_h: r.prodVol!=null?+r.prodVol.toFixed(3):null,
-      Equipamento: a.equipamento||null, Equipe: a.equipe||null, EtapaConcluida: a.concluida?1:0, Observacao: a.obs||null
+      Equipamento: nomeEquip(a)||null, Equipe: a.equipe||null, EtapaConcluida: a.concluida?1:0, Observacao: a.obs||null
     };
   });
   const dEtapas = [];

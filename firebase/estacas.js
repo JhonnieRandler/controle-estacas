@@ -7,6 +7,7 @@
    controles/estacas/campo/blocos         { blocos: { "seg|B1": { ARR, FORMA, ARMCONC } } }             (público)
    controles/estacas/campo/itens          { itens: { atividadeId: { data } } }   provas de carga         (público)
    controles/estacas/campo/interferencias { interferencias: { estacaId: [{ id, data, obs, criadoEm }] } }  (público)
+   controles/estacas/campo/equipamentos   { equipamentos: { id: { nome, tipo, ativo } } }  o apontamento guarda equipamentoId (público)
    controles/estacas/planos/raiz          { dados: JSON }   plano de ação das estacas raiz      (quem vê o cronograma)
    controles/estacas/planos/ataque        { dados: JSON }   plano de ataque das metálicas       (quem vê o cronograma)
    controles/estacas/planos/ataque_rev00  { dados: JSON }   plano de ataque original (PDF REV00) (quem vê o cronograma)
@@ -83,11 +84,13 @@ function montar(p, cronograma) {
       itensGrupo: clone(campo.itens?.itens) || {},
       // interferências por estaca: {estacaId: [{id, data, obs, criadoEm}]} — encerradas pelo apontamento seguinte
       interferencias: clone(campo.interferencias?.interferencias) || {},
+      // equipamentos cadastrados: {id: {nome, tipo ("RAIZ" | "METALICA" | ""), ativo}}; o apontamento guarda equipamentoId
+      equipamentos: clone(campo.equipamentos?.equipamentos) || {},
       plano: json(planos.raiz?.dados),
       planoAtaque: json(planos.ataque?.dados),
       cronoExtrato: json(cron.extrato?.dados),
       // última gravação das etapas de bloco e provas de carga (entra na "última atualização" do cabeçalho)
-      campoEm: Math.max(0, ...["blocos", "itens", "interferencias"].map((k) => campo[k]?.atualizado_em?.toMillis?.() || 0)) || null,
+      campoEm: Math.max(0, ...["blocos", "itens", "interferencias", "equipamentos"].map((k) => campo[k]?.atualizado_em?.toMillis?.() || 0)) || null,
     },
     // cronograma completo para quem pode; senão o resumo público (sem nomes nem tendência)
     crono: base || json(controle?.resumo),
@@ -141,6 +144,7 @@ export function criarSync(estadoInicial) {
     porChave("blocos", "blocos", S.blocos, base.blocos);
     porChave("itens", "itens", S.itensGrupo, base.itensGrupo);
     porChave("interferencias", "interferencias", S.interferencias, base.interferencias);
+    porChave("equipamentos", "equipamentos", S.equipamentos, base.equipamentos);
 
     // planos e extrato do cronograma: documento inteiro (JSON), apagado quando some
     const inteiro = (col, doc, novo, velho) => {
@@ -158,6 +162,7 @@ export function criarSync(estadoInicial) {
     const ops = operacoes(S);
     if (!ops.length) return 0;
     const alvo = clone({ estacas: S.estacas, apontamentos: S.apontamentos, blocos: S.blocos, itensGrupo: S.itensGrupo,
+      interferencias: S.interferencias, equipamentos: S.equipamentos,
       plano: S.plano, planoAtaque: S.planoAtaque, cronoExtrato: S.cronoExtrato });
     // lotes de até 450 operações (limite do Firestore: 500); as "set merge" de criação vêm antes das "update"
     for (let i = 0; i < ops.length; i += 450) {

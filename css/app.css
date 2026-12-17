@@ -330,6 +330,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 
 /* ---------- acesso: o que cada modo vê (o modo vem de js/iniciar.js; quem barra de verdade são as regras) ---------- */
 body:not([data-modo="edicao"]) .so-editor{display:none !important}
+.eq-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}
+.eq-form label{display:flex;flex-direction:column;font-size:12px;gap:2px}.eq-form label.chk{flex-direction:row;align-items:center;gap:6px}
 body[data-modo="leitura"] .so-cron{display:none !important}
 /* skeleton loader (igual ao do Controle de Dragagem) — cobre a página até os dados chegarem */
 .carregando{position:fixed;inset:0;z-index:90;overflow:hidden;background:var(--bg)}

@@ -26,13 +26,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.17s",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.17s",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.17s",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.17s"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.17u",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.17u",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.17u",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.17u"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.17s">
+<link rel="stylesheet" href="css/app.css?v=2026.12.17u">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -43,7 +43,7 @@
      Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.17s"></script>
+<script src="js/esqueleto.js?v=2026.12.17u"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -253,6 +253,22 @@
         <input type="file" id="i-plano" accept=".xlsx,.xls" hidden>
         <p id="plano-info" style="margin-top:8px"></p>
       </div>
+      <div class="card"><h2>Equipamentos</h2>
+        <p class="muted">Lista usada no campo Equipamento dos apontamentos. O apontamento guarda o equipamento pelo código interno: renomear não perde nada.</p>
+        <div id="eq-lista"></div>
+        <form id="eq-novo" class="so-editor eq-form"><input name="nome" placeholder="ex.: Perfuratriz 1" required>
+          <select name="tipo"><option value="RAIZ">Estacas raiz</option><option value="METALICA">Estacas metálicas</option><option value="">Todas</option></select>
+          <button class="btn sec">Cadastrar</button></form>
+        <details class="so-editor" style="margin-top:12px"><summary><b>Atribuir equipamento a apontamentos já lançados</b></summary>
+          <form id="eq-massa" class="eq-form" style="margin-top:8px">
+            <label>Equipamento <select name="eq" required></select></label>
+            <label>Estacas <select name="tipo"><option value="RAIZ">Raiz</option><option value="METALICA">Metálicas</option><option value="">Todas</option></select></label>
+            <label>De <input type="date" name="de"></label><label>Até <input type="date" name="ate"></label>
+            <label class="chk"><input type="checkbox" name="soVazios" checked> Só os que estão sem equipamento</label>
+            <button class="btn">Atribuir</button></form>
+          <p id="eq-massa-info" class="muted" style="margin-top:6px"></p>
+        </details>
+      </div>
       <div class="card"><h2>Resumo</h2><div id="resumo-dados" class="muted"></div>
       </div>
       <div class="card so-editor"><h2>Cronograma base (Firebase)</h2>
@@ -286,6 +302,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.17s"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.17u"></script>
 </body>
 </html>
