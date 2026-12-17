@@ -611,8 +611,9 @@ function estruturaPlanta(es, P, G = geometriaPlanta()){
     caixa(segBox[e.segmento] ||= nova(), p); caixaAB(segAB[e.segmento] ||= novaAB(), p); (segPts[e.segmento] ||= []).push({...G.paraAB(p), col: e.tipo==="METALICA" ? /^(\d+)-/.exec(e.estaca)?.[1] : null});
     const m = /^(\d+)-([A-N])$/.exec(e.estaca);
     if (m && e.tipo==="METALICA"){ (eixos[m[1]] ||= []).push(p); (linhas[m[2]] ||= []).push(p); }
-    if (e.tipo==="RAIZ"){ caixa(blocos[e.segmento+"|"+e.bloco_eixo] ||= nova({nome:e.bloco_eixo}), p); caixaAB(blocosAB[e.segmento+"|"+e.bloco_eixo] ||= novaAB({nome:e.bloco_eixo}), p); }
+    if (e.tipo==="RAIZ"){ caixa(blocos[e.segmento+"|"+e.bloco_eixo] ||= nova({nome:e.bloco_eixo}), p); caixaAB(blocosAB[e.segmento+"|"+e.bloco_eixo] ||= novaAB({nome:e.bloco_eixo, pts: []}), p); blocosAB[e.segmento+"|"+e.bloco_eixo].pts.push(G.paraAB(p)); }
   }
+  for (const e of S.estacas) if (segBox[e.segmento] && P.has(e.id)) caixa(segBox[e.segmento], P.get(e.id));
   const ext = nova(); Object.values(segBox).forEach(b=>{ caixa(ext,{x:b.x0,y:b.y0}); caixa(ext,{x:b.x1,y:b.y1}); });
   return {eixos, linhas, segBox, blocos, segAB, blocosAB, segPts, ext, G};
 }
@@ -639,16 +640,19 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
     if (cur.length > best.length) best = cur; return best.length ? best.reduce((a, b)=>a+b, 0)/best.length : 0; };
   const poli = (a0, a1, b0, b1) => [G.deAB(a0,b0), G.deAB(a1,b0), G.deAB(a1,b1), G.deAB(a0,b1)].map(q=>`${f(q.x)},${f(q.y)}`).join(" ");
   // divisas entre segmentos vizinhos da laje convencional: metade do vão entre o último eixo de um e o primeiro do outro
-  const lims = {}, faixa = sg => { const m = new Map(); for (const q of E.segPts[sg] || []) if (q.col != null) (m.get(q.col) || m.set(q.col, []).get(q.col)).push(q.a);
+  // contornos sempre do segmento completo, qualquer que seja o filtro de tipo de estaca
+  const EF = estruturaPlanta(S.estacas.filter(e=>G.P.has(e.id)), G.P, G);
+  const lims = {}, faixa = sg => { const m = new Map(); for (const q of EF.segPts[sg] || []) if (q.col != null) (m.get(q.col) || m.set(q.col, []).get(q.col)).push(q.a);
     const med = [...m.values()].map(l=>l.reduce((s, v)=>s+v, 0)/l.length); return med.length ? [Math.min(...med), Math.max(...med)] : null; };
-  const conv = Object.keys(E.segAB).filter(sg=>sg!=="04").sort(ordSeg);
+  const conv = Object.keys(EF.segAB).filter(sg=>sg!=="04").sort(ordSeg);
   conv.forEach((sg, i)=>{ const nx = conv[i+1], A = faixa(sg), B = nx && faixa(nx); if (!A || !B || B[0] - A[1] > 14) return;
     const m = (A[1] + B[0])/2; (lims[sg] ||= {}).a1 = m; (lims[nx] ||= {}).a0 = m; });
+  // base da laje convencional = divisa com a expansão, no meio do vão entre os blocos B6 e B7
+  const B6 = EF.blocosAB["01A|B6"], B7 = EF.blocosAB["04|B7"], bDiv = B6 && B7 ? (B6.b1 + B7.b0)/2 : null;
+  if (bDiv != null) conv.forEach(sg=>{ (lims[sg] ||= {}).b1 = bDiv; });
   const pad = 2.6, polis = {};
-  for (const sg of Object.keys(E.segAB)) if (sg !== "04") polis[sg] = contornoSeg(E.segPts[sg], pad, lims[sg]);
-  // a diagonal vem sempre do 01A completo, mesmo com a expansão filtrada sozinha ou só um tipo de estaca
-  if (E.segPts["04"]){ const p01 = estruturaPlanta(S.estacas.filter(e=>e.segmento==="01A"), G.P, G).segPts["01A"];
-    polis["04"] = contornoExp(E.segPts["04"], pad, p01 && contornoSeg(p01, pad, {})); }
+  for (const sg of conv) polis[sg] = contornoSeg(EF.segPts[sg], pad, lims[sg]);
+  if (EF.segPts["04"]) polis["04"] = contornoExp(EF.segPts["04"], pad, polis["01A"], bDiv);
   for (const sg of Object.keys(E.segAB).sort(ordSeg)){
     const exp = sg==="04";
     o += `<polygon class="seg" points="${polis[sg].map(([a, b])=>G.deAB(a, b)).map(q=>`${f(q.x)},${f(q.y)}`).join(" ")}" stroke-linejoin="round" ${pinta(exp ? pal.exp : pal.seg, exp ? pal.expL : pal.segL)} stroke-width="0.35"/>`;
@@ -677,9 +681,15 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
   // blocos das estacas raiz (cor conforme a etapa do bloco)
   for (const [kb, b] of Object.entries(E.blocosAB)){
     const cb = C?.blocos?.[kb], fb = !cb ? "none" : (d => d("CURA_BLOCO") ? pal.cura : d("ARMCONC") ? pal.conc : d("ARR") ? pal.arr : "none")(k => cb.datas[k] && (!ate || cb.datas[k] <= ate));
-    o += `<polygon points="${poli(b.a0-1.1, b.a1+1.1, b.b0-1.1, b.b1+1.1)}" stroke-linejoin="round" ${pinta(fb, pal.bloco)} stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}</title></polygon>`;
-    const t = G.deAB((b.a0+b.a1)/2, b.b0-1.6);
-    o += `<text x="${f(t.x)}" y="${f(t.y)}" font-size="1.5" font-weight="700" text-anchor="middle" ${pinta(pal.blocoTxt)}>${esc(b.nome)}</text>`;
+    // forma do bloco (DWG-00046): paralelogramo com topo e base na direção das linhas e laterais na diagonal das estacas
+    const n = b.pts.length, ma = b.pts.reduce((s, q)=>s + q.a, 0)/n, mb = b.pts.reduce((s, q)=>s + q.b, 0)/n,
+      sbb = b.pts.reduce((s, q)=>s + (q.b - mb)**2, 0), k = sbb ? b.pts.reduce((s, q)=>s + (q.b - mb)*(q.a - ma), 0)/sbb : 0,
+      u = b.pts.map(q=>q.a - k*q.b), u0 = Math.min(...u) - 1, u1 = Math.max(...u) + 1, y0 = b.b0 - 1, y1 = b.b1 + 1;
+    const pg = [[u0 + k*y0, y0], [u1 + k*y0, y0], [u1 + k*y1, y1], [u0 + k*y1, y1]].map(([a, bb])=>G.deAB(a, bb)).map(q=>`${f(q.x)},${f(q.y)}`).join(" ");
+    o += `<polygon points="${pg}" stroke-linejoin="round" ${pinta(fb, pal.bloco)} stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}</title></polygon>`;
+    // nome à direita do bloco, no meio da altura, para não cair em cima do bloco vizinho
+    const ym = (y0 + y1)/2, t = G.deAB(u1 + k*ym + 0.6, ym);
+    o += `<text x="${f(t.x)}" y="${f(t.y)}" font-size="1.5" font-weight="700" dominant-baseline="middle" ${pinta(pal.blocoTxt)}>${esc(b.nome)}</text>`;
   }
   return o;
 }
@@ -688,14 +698,14 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
 // Com estacas raiz (segmentos de arranque, 01A e 04): envoltória de todas as estacas, afastada de pad.
 // lim: {a0, a1} divisas com os segmentos vizinhos (metade do vão entre os eixos), para encostarem sem vão nem sobreposição
 // expansão: retângulo na malha, com a lateral esquerda na mesma reta da diagonal das raiz do 01A (quando ele existe)
-function contornoExp(Q, pad, p01A){
+function contornoExp(Q, pad, p01A, bDiv = null){
   const a0 = Math.min(...Q.map(q=>q.a)) - pad, a1 = Math.max(...Q.map(q=>q.a)) + pad, b1 = Math.max(...Q.map(q=>q.b)) + pad;
   let b0 = Math.min(...Q.map(q=>q.b)) - pad;
   // diagonal do 01A: a aresta mais comprida que anda nos dois sentidos
   const dg = p01A && p01A.map((p, i)=>[p, p01A[(i+1) % p01A.length]]).filter(([p, q])=>Math.abs(q[0]-p[0]) > 3 && Math.abs(q[1]-p[1]) > 3)
     .sort((x, y)=>Math.hypot(y[1][0]-y[0][0], y[1][1]-y[0][1]) - Math.hypot(x[1][0]-x[0][0], x[1][1]-x[0][1]))[0];
   if (!dg) return [[a0, b0], [a1, b0], [a1, b1], [a0, b1]];
-  b0 = Math.min(b0, Math.max(...p01A.map(q=>q[1])));   // topo encostado na base do 01A
+  b0 = bDiv ?? Math.min(b0, Math.max(...p01A.map(q=>q[1])));   // topo na divisa com a laje convencional
   const [p, q] = dg, k = (q[0]-p[0])/(q[1]-p[1]);
   // reta a = c + k·b; c recua se alguma estaca da expansão ficaria de fora
   const c = Math.min(p[0] - k*p[1], ...Q.map(e=>e.a - pad - k*e.b));
@@ -734,8 +744,13 @@ function contornoSeg(pts, pad, lim = {}){
         const c1 = [p[0], q[1]], c2 = [q[0], p[1]], d = c => Math.hypot(c[0]-ca, c[1]-cb);
         o.push(d(c1) < d(c2) ? c1 : c2); } });
     // base e lado direito retos: o que ficou perto deles (desalinho dos eixos, degrau) vai para a reta
-    const bMx = Math.max(...o.map(q=>q[1])), aMx = Math.max(...o.map(q=>q[0]));
-    return o.map(([a, b])=>[a > aMx - 4 ? aMx : a, b > bMx - 3 ? bMx : b]);
+    const met = pts.filter(q=>q.col != null), aMx = Math.max(...o.map(q=>q[0]));
+    const bMx = lim.b1 ?? (met.length ? Math.max(...met.map(q=>q.b)) + pad : Math.max(...o.map(q=>q[1])));
+    return o.map(([a, b], i)=>{ if (b <= bMx - 3) return [a > aMx - 4 ? aMx : a, b];
+      // vértice da diagonal: sobe deslizando por ela, para a reta não entortar
+      const vz = [o[(i + o.length - 1) % o.length], o[(i+1) % o.length]].find(q=>Math.abs(q[0]-a) > 3 && Math.abs(q[1]-b) > 3);
+      const a2 = vz ? a + (bMx - b)*(vz[0]-a)/(vz[1]-b) : a;
+      return [a2 > aMx - 4 ? aMx : a2, bMx]; });
   }
   const g = new Map(); for (const q of pts) (g.get(q.col) || g.set(q.col, []).get(q.col)).push(q);
   const col = [...g.values()].sort((x, y)=>x[0].a - y[0].a);
@@ -748,7 +763,8 @@ function contornoSeg(pts, pad, lim = {}){
       if (ant && Math.abs(q.b - ant.b) > 2){ const m = (ant.a + q.a)/2; o.push([m, ant.b + s*pad], [m, q.b + s*pad]); }
       o.push([q.a, q.b + s*pad]); });
     o.unshift([o[0][0] - pad, o[0][1]]); o.push([o[o.length-1][0] + pad, o[o.length-1][1]]); return o; };
-  return [...cadeia("t", -1), ...cadeia("u", 1).reverse()];
+  const r = [...cadeia("t", -1), ...cadeia("u", 1).reverse()];
+  return lim.b1 == null ? r : r.map(([a, b])=>[a, b > lim.b1 - 3 ? lim.b1 : b]);
 }
 console.assert(contornoSeg([{a:0,b:0,col:1},{a:0,b:8,col:1},{a:8,b:8,col:2},{a:8,b:16,col:2},{a:16,b:0,col:3},{a:16,b:16,col:3}], 1).length === 16, "contornoSeg: degraus");
 function desenhoNorteEscala(G, ext, temMalha, pal = PAL_TEMA){
