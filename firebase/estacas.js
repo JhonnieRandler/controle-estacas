@@ -14,6 +14,8 @@
    controles/estacas/cronograma/base      { dados: JSON }   associação estaca × atividades, pesos e datas  (idem)
    controles/estacas/cronograma/extrato   { dados: JSON }   extrato novo importado (substitui datas/pesos) (idem)
    controles/estacas/publicacoes/{auto}   histórico das cargas grandes (restaurar backup, cronograma base)
+   controles/cronograma/cronograma/atividades   { dados: JSON }  cronograma comum do Painel Gerencial (datas e
+                                          pesos de todas as atividades do P6); o app usa as suas pelo ID  (idem)
 
    Por que agrupado por segmento: cada pessoa que abre o painel lê ~15 documentos em vez de milhares (a cota
    gratuita do Firestore conta leituras por documento). Cada apontamento é gravado no SEU campo
@@ -50,6 +52,8 @@ export function vigiar({ cronograma }, aoMudar) {
   if (cronograma) fontes.push(
     ["planos", (cb, erro) => onSnapshot(refColecao(ID, "planos"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
     ["cronograma", (cb, erro) => onSnapshot(refColecao(ID, "cronograma"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
+    // cronograma comum publicado pelo Painel Gerencial a cada semana (datas e pesos de todas as atividades do P6)
+    ["p6", (cb, erro) => onSnapshot(refDoc("cronograma", "cronograma", "atividades"), (d) => cb(d.exists() ? d.data() : null), erro)],
   );
   return new Promise((ok) => {
     const erros = {};
@@ -95,6 +99,9 @@ function montar(p, cronograma) {
     // cronograma completo para quem pode; senão o resumo público (sem nomes nem tendência)
     crono: base || json(controle?.resumo),
     cronoCompleto: !!base,
+    // {fonte, dataRef, campos, ativ: {id: [bi, bf, ti, tf, peso]}} — o app filtra pelas suas atividades
+    p6: cronograma ? json(p.p6?.dados) : null,
+    p6Em: p.p6?.em?.toMillis?.() || null,
     cronoRef: controle?.resumo_ref || null,
     planoAtaqueRev00: json(planos.ataque_rev00?.dados),
   };

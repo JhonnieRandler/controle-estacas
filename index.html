@@ -26,13 +26,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.17u",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.17u",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.17u",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.17u"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.18a",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.18a",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.18a",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.18a"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.17u">
+<link rel="stylesheet" href="css/app.css?v=2026.12.18a">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -43,7 +43,7 @@
      Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.17u"></script>
+<script src="js/esqueleto.js?v=2026.12.18a"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -243,7 +243,7 @@
       <div class="card so-editor"><h2>Cronograma (extrato)</h2>
         <p>Suba um extrato novo sempre que o cronograma for atualizado: o mesmo formato do <i>Extrato Cronograma</i> (Activity ID, BL Project Start/Finish, Start, Finish, Budgeted Nonlabor Units) ou só o <b>ID</b> com as datas de <b>Início/Fim</b> da tendência. As atividades são reconhecidas pelo ID; tendências, programação semanal, simulação e ordem de execução são recalculadas.</p>
         <button class="btn sec" id="b-crono">Importar extrato (.xlsx / .csv)</button>
-        <button class="btn danger sm" id="b-crono-orig" style="display:none">Voltar ao extrato 14/11</button>
+        <button class="btn danger sm" id="b-crono-orig" style="display:none">Descartar extrato importado</button>
         <input type="file" id="i-crono" accept=".xlsx,.xls,.csv,.txt" hidden>
         <p id="crono-info" style="margin-top:8px"></p>
       </div>
@@ -302,6 +302,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.17u"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.18a"></script>
 </body>
 </html>

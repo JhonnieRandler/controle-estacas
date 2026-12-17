@@ -133,8 +133,25 @@ if (!S.plano && PLANO_SEED) S.plano = {...PLANO_SEED, importadoEm: new Date().to
 
 /* ===== Extrato do cronograma importado: substitui datas (e pesos, se houver) do extrato embutido, pelo ID da atividade ===== */
 let CRONO_REF = FBD.cronoRef || "14/11";
+// atividades do cronograma usadas pelas estacas (execução, arrasamento, extras e etapas dos blocos)
+function idsCrono(){
+  const s = new Set();
+  for (const g of CRONO?.grupos || []) for (const o of [g.execucao, g.arrasamento, ...(g.extras||[]), ...(g.etapas||[])]) if (o?.id) s.add(o.id);
+  return s;
+}
+// Cronograma comum do Painel Gerencial (P6 da semana) no formato do extrato importado, só com as atividades das estacas
+function extratoP6(){
+  const P = FBD.p6; if (!P?.ativ || !CRONO) return null;
+  const ids = idsCrono(), ativ = {};
+  for (const id of ids){ const a = P.ativ[id]; if (a) ativ[id] = {bi: a[0], bf: a[1], ti: a[2], tf: a[3], peso: a[4]}; }
+  const n = Object.keys(ativ).length;
+  return n ? {fonte: P.fonte, importadoEm: new Date(FBD.p6Em || Date.now()).toISOString(), dataRef: P.dataRef, temPeso: true, n, faltando: ids.size - n, ativ, p6: true} : null;
+}
+// usa o mais recente: o P6 publicado pelo Painel Gerencial ou um extrato importado aqui depois dele
+const EXTRATO = (() => { const p = extratoP6(), x = S.cronoExtrato;
+  return p && !(x?.dataRef && x.dataRef > p.dataRef) ? p : x; })();
 function aplicarExtrato(){
-  const X = S.cronoExtrato; if (!X?.ativ || !CRONO) return;
+  const X = EXTRATO; if (!X?.ativ || !CRONO) return;
   const A = X.ativ;
   const upd = (o, comInicio) => { const a = o && A[o.id]; if (!a) return false;
     if (comInicio && a.bi) o.bl_ini = a.bi; if (a.bf) o.bl_fim = a.bf;
@@ -2103,14 +2120,14 @@ $("#i-ataque").onchange = async ev => {
 
 /* ----- Importação de um extrato novo do cronograma ----- */
 function renderCronoInfo(){
-  const X = S.cronoExtrato;
+  const X = EXTRATO;
   $("#crono-info").innerHTML = X
-    ? `Em uso: <b>${esc(X.fonte)}</b>${X.dataRef ? ` (data de referência ${fmtData(X.dataRef)})` : ""}, importado em ${fmtData(X.importadoEm.slice(0,10))} · ${X.n} atividades das estacas atualizadas${X.temPeso ? " (datas e pesos)" : " (datas)"}${X.faltando ? ` · <span style="color:var(--bad)">${X.faltando} atividades das estacas não estavam no arquivo (mantidas as datas anteriores)</span>` : ""}.`
+    ? `Em uso: <b>${esc(X.fonte)}</b>${X.dataRef ? ` (data de referência ${fmtData(X.dataRef)})` : ""}, ${X.p6 ? "publicado" : "importado"} em ${fmtData(X.importadoEm.slice(0,10))} · ${X.n} atividades das estacas atualizadas${X.temPeso ? " (datas e pesos)" : " (datas)"}${X.faltando ? ` · <span style="color:var(--bad)">${X.faltando} atividades das estacas não estavam no arquivo (mantidas as datas anteriores)</span>` : ""}.`
     : `Em uso: extrato embutido <b>${esc(CRONO?.fonte || "")}</b>.`;
-  $("#b-crono-orig").style.display = X ? "" : "none";
+  $("#b-crono-orig").style.display = S.cronoExtrato ? "" : "none";
 }
 $("#b-crono").onclick = () => { if (typeof XLSX==="undefined") return alert("É necessário internet para ler arquivos .xlsx."); $("#i-crono").click(); };
-$("#b-crono-orig").onclick = () => { if (!confirm("Voltar a usar o extrato embutido (14/11)? A página será recarregada.")) return; delete S.cronoExtrato; salvar().then(()=>location.reload()); };
+$("#b-crono-orig").onclick = () => { if (!confirm("Descartar o extrato importado e voltar ao cronograma publicado pelo Painel Gerencial (ou ao embutido, se não houver)? A página será recarregada.")) return; delete S.cronoExtrato; salvar().then(()=>location.reload()); };
 $("#i-crono").onchange = async ev => {
   const file = ev.target.files[0]; ev.target.value = ""; if (!file) return;
   try {
@@ -2136,8 +2153,7 @@ $("#i-crono").onchange = async ev => {
       const m = /(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(String(v)); if (m) return `${m[3].length===2?"20"+m[3]:m[3]}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
       const m2 = /(\d{4})-(\d{2})-(\d{2})/.exec(String(v)); return m2 ? m2[0] : null; };
     // atividades usadas pelas estacas
-    const conhecidas = new Set();
-    for (const g of CRONO.grupos){ if (g.execucao?.id) conhecidas.add(g.execucao.id); if (g.arrasamento?.id) conhecidas.add(g.arrasamento.id); (g.extras||[]).forEach(x=>conhecidas.add(x.id)); (g.etapas||[]).forEach(x=>conhecidas.add(x.id)); }
+    const conhecidas = idsCrono();
     const ativ = {}; let temPeso = false;
     for (const r of rows.slice(hi+1)){
       const id = r[cId]==null ? "" : String(r[cId]).trim(); if (!conhecidas.has(id)) continue;

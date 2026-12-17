@@ -64,7 +64,13 @@ controles/estacas                       resumo público: cronograma sem nomes ne
   planos/raiz | ataque | ataque_rev00   { dados: JSON }                          quem vê o cronograma
   cronograma/base | extrato             { dados: JSON }                          quem vê o cronograma
   publicacoes/{auto}                    histórico das cargas grandes             editores
+controles/cronograma/cronograma/atividades   P6 da semana (datas e pesos de todas as atividades),
+                                        publicado pelo Painel Gerencial          quem vê o cronograma
 ```
+
+**Cronograma da semana:** o Painel Gerencial, ao fechar a semana, publica datas e pesos (recurso ponderador) de
+todas as atividades do P6. Este controle usa só as suas, pelo Activity ID, no lugar de um extrato importado.
+Um extrato importado aqui só vale se tiver data de referência mais nova que a do P6 publicado.
 
 Agrupado por segmento para cada visita ler ~15 documentos (a cota gratuita conta leituras por documento).
 Cada apontamento é gravado no seu próprio campo (`itens.<id>`): duas pessoas lançando ao mesmo tempo não se
