@@ -134,7 +134,7 @@ tr.sel td{background:var(--sel) !important}
 #mapa-svg svg.arrastando{cursor:grabbing}
 #mapa-svg svg, #mapa-svg svg *{-webkit-user-select:none;user-select:none}
 #mapa-svg .est{cursor:pointer}
-#mapa-svg polygon.seg{fill-opacity:.55}   /* deixa ver o cais ao fundo (ex.: o dente entre os eixos 43 e 48) */
+#mapa-svg polygon.seg,#rel-folha.com-fundo polygon.seg{fill-opacity:.55}   /* deixa ver o cais ao fundo (ex.: o dente entre os eixos 43 e 48) */
 .replay{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px}.replay input[type=range]{flex:1}#mapa-lbl{min-width:110px}
 #mapa-svg .est:hover circle{stroke:var(--ink);stroke-width:.35}
 .planta-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}

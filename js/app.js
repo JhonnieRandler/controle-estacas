@@ -675,6 +675,21 @@ function contornoSeg(pts, pad, lim = {}){
     const aMin = Math.min(...h.map(q=>q[0])), aMax = Math.max(...h.map(q=>q[0]));
     // até meio vão (4 m) da ponta: pega os dois cantos do último eixo mesmo com o eixo levemente inclinado
     h = h.map(([a, b])=>[lim.a0 != null && a < aMin + 4 ? lim.a0 : lim.a1 != null && a > aMax - 4 ? lim.a1 : a, b]);
+    // lado das raiz numa reta só: do vértice mais à esquerda (T) ao mais baixo (B), afastada para fora até cobrir o
+    // que havia no meio; as pontas ficam na altura de T e de B (o topo e a base continuam retos)
+    { const n = h.length, iT = h.reduce((m, q, i)=>q[0] < h[m][0] - 1e-6 || (Math.abs(q[0] - h[m][0]) < 1e-6 && q[1] < h[m][1]) ? i : m, 0),
+        iB = h.reduce((m, q, i)=>q[1] > h[m][1] + 1e-6 || (Math.abs(q[1] - h[m][1]) < 1e-6 && q[0] < h[m][0]) ? i : m, 0);
+      const arco = (i, j) => { const o = []; for (let k = (i+1) % n; k !== j; k = (k+1) % n) o.push(k); return o; };
+      const aMaxI = h.reduce((m, q, i)=>q[0] > h[m][0] ? i : m, 0), ida = arco(iT, iB), volta = arco(iB, iT);
+      const meio = ida.includes(aMaxI) ? volta : ida, T = h[iT], B = h[iB], db = B[1] - T[1];
+      if (iT !== iB && Math.abs(db) > 1e-6){
+        const dx = B[0] - T[0], L = Math.hypot(dx, db), cx = h.reduce((s, q)=>s + q[0], 0)/n, cy = h.reduce((s, q)=>s + q[1], 0)/n;
+        let nx = db/L, ny = -dx/L; if ((T[0] - cx)*nx + (T[1] - cy)*ny < 0){ nx = -nx; ny = -ny; }
+        const d = Math.max(0, ...meio.map(k=>(h[k][0] - T[0])*nx + (h[k][1] - T[1])*ny));
+        const T2 = [T[0] + d*nx - d*ny*dx/db, T[1]], B2 = [B[0] + d*nx - d*ny*dx/db, B[1]];
+        const fora = new Set([...meio, iT, iB]), novo = [];
+        h.forEach((q, k)=>{ if (k === iT) novo.push(...(ida.includes(aMaxI) ? [B2, T2] : [T2, B2])); else if (!fora.has(k)) novo.push(q); });
+        h = novo; } }
     // diagonal grande de topo/base no sentido contrário ao das raiz vira degrau (ex.: dente do cais entre as linhas A e B do 01A)
     const ca = h.reduce((s, q)=>s + q[0], 0)/h.length, cb = h.reduce((s, q)=>s + q[1], 0)/h.length, o = [];
     h.forEach((p, i)=>{ const q = h[(i+1) % h.length], da = q[0]-p[0], db = q[1]-p[1]; o.push(p);
@@ -726,7 +741,7 @@ function renderMapa(sel, info){
     return {exe:"Em execução", ok:"Concluída", int:"Interferência"}[estadoSim(w, t)] || "Não iniciada"; };
   if (t){ const c = st => es.filter(e=>stEm(C.statusEst[e.id])===st).length;
     info = {...info, tot: es.length, ok: c("Concluída"), run: c("Em execução"), intf: c("Interferência")}; }
-  let o = desenhoFundo(G) + desenhoEstrutura(E, ext, temMalha, PAL_TEMA, t);
+  let o = ($("#mapa-fundo").checked ? desenhoFundo(G) : "") + desenhoEstrutura(E, ext, temMalha, PAL_TEMA, t);
   // estacas do recorte
   const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concluída":"#2e8b57","Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
@@ -755,12 +770,13 @@ function renderMapa(sel, info){
   prepararFilme();
 }
 // Fundo apagado (cais e terminal existente) em UTM, levado ao sistema da planta por uma matriz SVG: UTM → planta → giro
-function desenhoFundo(G){
-  const F = window.FUNDO_CAIS; if (!F || !$("#mapa-fundo").checked) return "";
+// cor: o relatório usa cor fixa (a imagem PNG não enxerga o tema)
+function desenhoFundo(G, cor = "var(--muted)"){
+  const F = window.FUNDO_CAIS; if (!F) return "";
   const {c, s_, mx, my} = G, a = G.rot*Math.PI/180, ca = Math.cos(a), sa = Math.sin(a);
   const tx = (F.E0-mx)*c + (F.N0-my)*s_, ty = (F.E0-mx)*s_ - (F.N0-my)*c;   // planta: x = c·dE + s·dN, y = s·dE − c·dN
   const m = [ca*c - sa*s_, sa*c + ca*s_, ca*s_ + sa*c, sa*s_ - ca*c, ca*tx - sa*ty, sa*tx + ca*ty].map(v=>+v.toFixed(6));
-  return `<path class="fundo" transform="matrix(${m.join(" ")})" d="${F.d}" fill="none" stroke="var(--muted)" stroke-width="0.6" vector-effect="non-scaling-stroke" opacity="0.45" pointer-events="none"/>`;
+  return `<path class="fundo" transform="matrix(${m.join(" ")})" d="${F.d}" fill="none" stroke="${cor}" stroke-width="0.6" vector-effect="non-scaling-stroke" opacity="0.45" pointer-events="none"/>`;
 }
 $("#mapa-fundo").onchange = () => { if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
 // ---- filme da planta (como o "Reproduzir" do Controle de Dragagem): um dia por passo, do 1º apontamento até hoje ----
@@ -2060,7 +2076,7 @@ function svgPlanta(es, W, H){
   const E = estruturaPlanta(es, P, G), ext = E.ext, temMalha = Object.keys(E.eixos).length > 0;
   let {x, y, w, h} = caixaRecorte(ext, temMalha, G.rot); const ar = W/H;
   if (w/h < ar){ const nw = h*ar; x -= (nw-w)/2; w = nw; } else { const nh = w/ar; y -= (nh-h)/2; h = nh; }
-  let o = desenhoEstrutura(E, ext, temMalha, PAL_CLARO);
+  let o = ($("#rel-fundo").checked ? desenhoFundo(G, "#7d8796") : "") + desenhoEstrutura(E, ext, temMalha, PAL_CLARO);
   const corSt = {"Não iniciada":PAL_CLARO.naoIni, "Em execução":"#f0b400", "Concluída":"#2e8b57", "Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8", "1016":"#e08a3c", "1219":"#6b4fbb"}, raio = {RAIZ:0.5, "1016":0.95, "1219":1.1};
   for (const e of es){ const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e);
@@ -2069,6 +2085,7 @@ function svgPlanta(es, W, H){
   return `<svg viewBox="${f(x)} ${f(y)} ${f(w)} ${f(h)}" width="${W}" height="${H}" font-family="Segoe UI,Arial,sans-serif">${o}</svg>`;
 }
 function renderRelatorio(){
+  $("#rel-folha").classList.toggle("com-fundo", $("#rel-fundo").checked);
   const area = valorSeg("p-area"), disc = valorSeg("p-disc"), seg = $("#p-seg").value;
   $("#rel-area").value = area; $("#rel-disc").value = disc;
   $("#rel-seg").innerHTML = $("#p-seg").innerHTML; $("#rel-seg").value = seg;
@@ -2155,6 +2172,7 @@ function periodoRelatorio(){
   $("#rel-de").value = a; $("#rel-ate").value = b; $("#rel-per").value = REL.per;
   return [a, b];
 }
+$("#rel-fundo").onchange = () => renderRelatorio();
 $("#rel-per").onchange = ev => { REL.per = ev.target.value; renderRelatorio(); };
 ["#rel-de", "#rel-ate"].forEach(s=>$(s).addEventListener("change", ()=>{ REL.per = "pers"; REL.de = $("#rel-de").value; REL.ate = $("#rel-ate").value; renderRelatorio(); }));
 // Produção de um conjunto de estacas num período. Etapa concluída sem nenhuma medição (cota ou volume) conta
