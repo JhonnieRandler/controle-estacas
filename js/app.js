@@ -450,18 +450,21 @@ function renderPainel(){
   const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
   const intf = st.filter(s=>s.status==="Interferência").length;
   const pctEt = avancoPond(lista);
+  // previstas até hoje pela baseline: estacas com a execução prevista para terminar até a data
+  const hj = hoje(), prevN = lista.filter(e=>{ const f = PESO.get(e.id)?.exBl?.[1]; return f && f <= hj; }).length;
+  const dif = (v, casas, suf) => `<b style="color:${v < 0 ? "var(--bad)" : "var(--ok)"}">${v >= 0 ? "+" : ""}${fmt(v, casas)}${suf}</b>`;
   const ids = new Set(lista.map(e=>e.id));
   // estaca parada por interferência: o que foi feito nela fica fora da produção até ser retomada
   const apsF = S.apontamentos.filter(a=>ids.has(a.estacaId) && !C.statusEst[a.estacaId]?.intAtiva);
   const dias = new Set(apsF.map(a=>a.data)).size;
   const mTot = apsF.reduce((s,a)=>s+(C.res[a.id]?.metros>0?C.res[a.id].metros:0),0);
   $("#kpis").innerHTML = [
-    ["Estacas concluídas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% das estacas`],
+    ["Estacas concluídas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% das estacas<br>Previstas até hoje: <b>${prevN}</b> (${dif(ok - prevN, 0, "")})`],
     ["Em execução", run, intf ? `<span style="color:${COR_INTERF};font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span>` : "com etapas iniciadas"],
     ["Não iniciadas", tot-ok-run-intf, `${fmt((tot-ok-run-intf)/(tot||1)*100,1)}% das estacas`],
     ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelos pesos do cronograma"],
     ["Metros executados", fmt(mTot,1)+" m", "camisa + escavação + pino"],
-    ["Dias com produção", dias, `${apsF.length} apontamentos`]
+    ["Dias com produção", dias, ""]
   ].map(([l,v,s])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="l">${s}</div></div>`).join("");
 
   const barra = (o,r,t) => `<div class="bar"><i style="width:${o/t*100}%;background:var(--ok)"></i><i style="width:${r/t*100}%;background:var(--run)"></i></div>`;
