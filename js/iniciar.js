@@ -50,6 +50,7 @@ async function iniciar() {
   if (edicao) window.FB_SYNC = E.criarSync(dados.estado);
 
   await script(comV("js/dados/cadastro.js"));
+  await script(comV("js/dados/fundo.js"));
   await script(comV("js/app.js"));
   document.getElementById("carregando").hidden = true;
   document.body.classList.add("pronto");          // a página entra com um fade, como na dragagem

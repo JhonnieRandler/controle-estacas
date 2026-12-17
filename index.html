@@ -26,13 +26,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.17b",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.17b",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.17b",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.17b"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.17e",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.17e",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.17e",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.17e"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.17b">
+<link rel="stylesheet" href="css/app.css?v=2026.12.17e">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -43,7 +43,7 @@
      Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.17b"></script>
+<script src="js/esqueleto.js?v=2026.12.17e"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -82,8 +82,10 @@
       <div class="planta-topo"><h2>Planta de estaqueamento – avanço</h2>
         <div class="planta-ctl"><span class="muted">Roda ou pinça: zoom · arrastar: mover · botão direito + arrastar: girar</span>
           <button class="btn sec sm" id="mapa-esq" title="Girar 90° no sentido anti-horário">⟲ 90°</button><span class="muted" id="mapa-rot" style="min-width:34px;text-align:center">0°</span><button class="btn sec sm" id="mapa-dir" title="Girar 90° no sentido horário">⟳ 90°</button><button class="btn sec sm" id="mapa-zero" title="Voltar à posição original">0°</button>
-          <button class="btn sec sm" id="mapa-reset">Ver tudo</button></div></div>
+          <button class="btn sec sm" id="mapa-reset">Ver tudo</button>
+          <label class="muted" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="mapa-fundo" checked>Cais ao fundo</label></div></div>
       <div id="mapa-svg"></div>
+      <div class="replay"><button class="btn sec sm" id="mapa-play">▶ Reproduzir</button><input type="range" id="mapa-slider" min="0" max="0" value="0"><span id="mapa-lbl" class="muted">Hoje</span></div>
     </div>
     <div class="grid three" style="margin-top:12px">
       <div class="card"><h2>Avanço por segmento</h2><div id="prog-seg"></div></div>
@@ -283,6 +285,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.17b"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.17e"></script>
 </body>
 </html>

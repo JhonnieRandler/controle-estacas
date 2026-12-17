@@ -560,7 +560,7 @@ function geometriaBase(){
   const chave = S.estacas.length + "|" + S.estacas.map(e=>e.id).join(",").length;
   if (MAPA.geo && MAPA.geo.chave===chave) return MAPA.geo;
   MAPA.geos.clear();
-  const {th, mx, my} = anguloCais(), c = Math.cos(th), s_ = Math.sin(th);
+  const {th, mx, my} = anguloCais(), c = Math.cos(th), s_ = Math.sin(th);   // mx, my: origem do sistema da planta (UTM)
   const P = new Map();
   for (const e of S.estacas){ if (e.coord_E==null) continue;
     const u = (e.coord_E-mx)*c + (e.coord_S-my)*s_, v = -(e.coord_E-mx)*s_ + (e.coord_S-my)*c;
@@ -578,7 +578,7 @@ function geometriaBase(){
   const det = dL.x*dE.y - dE.x*dL.y;
   const paraAB = q => ({a: (q.x*dE.y - dE.x*q.y)/det, b: (dL.x*q.y - q.x*dL.y)/det});
   const deAB = (a, b) => ({x: a*dL.x + b*dE.x, y: a*dL.y + b*dE.y});
-  MAPA.geo = {chave, P, th, c, s_, dE, dL, paraAB, deAB};
+  MAPA.geo = {chave, P, th, c, s_, mx, my, dE, dL, paraAB, deAB};
   return MAPA.geo;
 }
 // malha, contornos e blocos montados só com as estacas do recorte
@@ -608,7 +608,8 @@ const PAL_TEMA = Object.fromEntries(Object.keys(PAL_CLARO).map(k=>[k, `var(--pl-
 // estilo inline (aceita var(); atributo de apresentação nem sempre aceita)
 const pinta = (fill, stroke) => `style="fill:${fill}${stroke ? ";stroke:" + stroke : ""}"`;
 // desenho comum das plantas (painel, simulação e relatório): lajes, malha, nomes dos segmentos, blocos das raiz
-function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA){
+// ate: só considera as etapas dos blocos feitas até essa data (filme da planta)
+function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
   const f = n => n.toFixed(2);
   let o = "";
   // lajes (contorno por segmento presente no recorte)
@@ -621,7 +622,7 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA){
   const poli = (a0, a1, b0, b1) => [G.deAB(a0,b0), G.deAB(a1,b0), G.deAB(a1,b1), G.deAB(a0,b1)].map(q=>`${f(q.x)},${f(q.y)}`).join(" ");
   for (const [sg,b] of Object.entries(E.segAB).sort((a,b)=>ordSeg(a[0],b[0]))){
     const exp = sg==="04", pad = 2.6;
-    o += `<polygon points="${poli(b.a0-pad, b.a1+pad, b.b0-pad, b.b1+pad)}" stroke-linejoin="round" ${pinta(exp ? pal.exp : pal.seg, exp ? pal.expL : pal.segL)} stroke-width="0.35"/>`;
+    o += `<polygon class="seg" points="${poli(b.a0-pad, b.a1+pad, b.b0-pad, b.b1+pad)}" stroke-linejoin="round" ${pinta(exp ? pal.exp : pal.seg, exp ? pal.expL : pal.segL)} stroke-width="0.35"/>`;
   }
   // malha: eixos (números no topo) e linhas (letras à esquerda), todos com a mesma inclinação
   const linhaMalha = (p1, p2, pl, rot) => `<line x1="${f(p1.x)}" y1="${f(p1.y)}" x2="${f(p2.x)}" y2="${f(p2.y)}" ${pinta("none", pal.malha)} stroke-width="0.18" stroke-dasharray="1.6 0.8 0.3 0.8"/>`
@@ -646,7 +647,7 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA){
   }
   // blocos das estacas raiz (cor conforme a etapa do bloco)
   for (const [kb, b] of Object.entries(E.blocosAB)){
-    const cb = C?.blocos?.[kb], fb = !cb ? "none" : cb.datas.CURA_BLOCO ? pal.cura : cb.datas.ARMCONC ? pal.conc : cb.datas.ARR ? pal.arr : "none";
+    const cb = C?.blocos?.[kb], fb = !cb ? "none" : (d => d("CURA_BLOCO") ? pal.cura : d("ARMCONC") ? pal.conc : d("ARR") ? pal.arr : "none")(k => cb.datas[k] && (!ate || cb.datas[k] <= ate));
     o += `<polygon points="${poli(b.a0-1.1, b.a1+1.1, b.b0-1.1, b.b1+1.1)}" stroke-linejoin="round" ${pinta(fb, pal.bloco)} stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}</title></polygon>`;
     const t = G.deAB((b.a0+b.a1)/2, b.b0-1.6);
     o += `<text x="${f(t.x)}" y="${f(t.y)}" font-size="1.5" font-weight="700" text-anchor="middle" ${pinta(pal.blocoTxt)}>${esc(b.nome)}</text>`;
@@ -676,14 +677,20 @@ function renderMapa(sel, info){
   const temMalha = Object.keys(E.eixos).length > 0;
   const base = caixaRecorte(ext, temMalha, G.rot);
   MAPA.recorte = base;   // caixa do recorte; o enquadramento final depende da proporção do quadro (enquadrarPlanta)
-  let o = desenhoEstrutura(E, ext, temMalha);
+  // filme: status de cada estaca na data do controle deslizante (mesma regra da Simulação)
+  const t = MAPA.t, stEm = s => { if (!t) return s.status;
+    const w = s.dataIni ? {ini: s.dataIni, fim: s.dataExec || null, ints: s.ints.length ? s.ints : null} : s.ints.length ? {ini: s.ints[0].data, fim: null, ints: s.ints} : null;
+    return {exe:"Em execução", ok:"Concluída", int:"Interferência"}[estadoSim(w, t)] || "Não iniciada"; };
+  if (t){ const c = st => es.filter(e=>stEm(C.statusEst[e.id])===st).length;
+    info = {...info, tot: es.length, ok: c("Concluída"), run: c("Em execução"), intf: c("Interferência")}; }
+  let o = desenhoFundo(G) + desenhoEstrutura(E, ext, temMalha, PAL_TEMA, t);
   // estacas do recorte
   const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concluída":"#2e8b57","Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
   const raio = {RAIZ:0.45, "1016":0.95, "1219":1.1};
   for (const e of es){
-    const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e);
-    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status}${s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${corSt[s.status]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
+    const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s);
+    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
   }
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
@@ -693,7 +700,7 @@ function renderMapa(sel, info){
       <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – AVANÇO</b><span>Laje estaqueada · Terminal de contêineres</span></div>
       <div class="cb-cel"><span>Recorte</span><b>${esc(recorte)}</b></div>
       <div class="cb-cel"><span>Estacas</span><b>${info.ok} concluídas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
-      <div class="cb-cel"><span>Posição em</span><b>${fmtData(hoje())}</b></div>
+      <div class="cb-cel"><span>Posição em</span><b>${fmtData(t || hoje())}</b></div>
       <div class="cb-leg">
         <span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>
         <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz Ø410</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span>
@@ -702,7 +709,34 @@ function renderMapa(sel, info){
     </div>`;
   enquadrarPlanta(false);
   ligarZoomPlanta();
+  prepararFilme();
 }
+// Fundo apagado (cais e terminal existente) em UTM, levado ao sistema da planta por uma matriz SVG: UTM → planta → giro
+function desenhoFundo(G){
+  const F = window.FUNDO_CAIS; if (!F || !$("#mapa-fundo").checked) return "";
+  const {c, s_, mx, my} = G, a = G.rot*Math.PI/180, ca = Math.cos(a), sa = Math.sin(a);
+  const tx = (F.E0-mx)*c + (F.N0-my)*s_, ty = (F.E0-mx)*s_ - (F.N0-my)*c;   // planta: x = c·dE + s·dN, y = s·dE − c·dN
+  const m = [ca*c - sa*s_, sa*c + ca*s_, ca*s_ + sa*c, sa*s_ - ca*c, ca*tx - sa*ty, sa*tx + ca*ty].map(v=>+v.toFixed(6));
+  return `<path class="fundo" transform="matrix(${m.join(" ")})" d="${F.d}" fill="none" stroke="var(--muted)" stroke-width="0.6" vector-effect="non-scaling-stroke" opacity="0.45" pointer-events="none"/>`;
+}
+$("#mapa-fundo").onchange = () => { if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
+// ---- filme da planta (como o "Reproduzir" do Controle de Dragagem): um dia por passo, do 1º apontamento até hoje ----
+function prepararFilme(){
+  const sl = $("#mapa-slider"), ini = S.apontamentos.map(a=>a.data).filter(Boolean).sort()[0];
+  MAPA.t0 = ini || hoje(); const n = Math.max(0, Math.round((new Date(hoje()+"T12:00") - new Date(MAPA.t0+"T12:00")) / 864e5));
+  sl.max = n; sl.value = MAPA.t ? Math.min(n, Math.round((new Date(MAPA.t+"T12:00") - new Date(MAPA.t0+"T12:00")) / 864e5)) : n;
+  $("#mapa-lbl").textContent = MAPA.t ? "Até " + fmtData(MAPA.t) : "Hoje";
+}
+const irFilme = v => { const sl = $("#mapa-slider"); MAPA.t = +v >= +sl.max ? null : somaDias(MAPA.t0, +v);
+  if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
+const pararFilme = () => { clearInterval(MAPA.timer); MAPA.timer = null; $("#mapa-play").textContent = "▶ Reproduzir"; };
+$("#mapa-slider").oninput = ev => { pararFilme(); irFilme(ev.target.value); };
+$("#mapa-play").onclick = () => {
+  if (MAPA.timer) return pararFilme();
+  const sl = $("#mapa-slider"); if (+sl.value >= +sl.max) irFilme(0);
+  $("#mapa-play").textContent = "❚❚ Pausar";
+  MAPA.timer = setInterval(() => { const v = +sl.value + 1; irFilme(v); if (v >= +sl.max) pararFilme(); }, 450);
+};
 // Ajusta a caixa do recorte à proporção do quadro (altura fixa), centralizada; repõe a vista quando o recorte muda
 function enquadrarPlanta(forcar){
   const svg = $("#planta"), r = MAPA.recorte; if (!svg || !r) return;
