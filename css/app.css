@@ -139,7 +139,11 @@ tr.sel td{background:var(--sel) !important}
 #mapa-svg .est:hover circle{stroke:var(--ink);stroke-width:.35}
 .planta-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .planta-topo h2{margin:0}
-.planta-ctl{display:flex;gap:8px;align-items:center;font-size:12px}
+.planta-ctl{display:flex;gap:8px;align-items:center;font-size:12px;flex-wrap:wrap}
+.planta-ctl .so-toque{display:none}
+@media (pointer:coarse){.planta-ctl .so-mouse{display:none}.planta-ctl .so-toque{display:inline}}
+/* celular: a dica ocupa a linha inteira e os botões descem juntos, sem quebrar o texto deles */
+@media (max-width:640px){.planta-ctl .dica{flex-basis:100%}.planta-ctl .btn,.planta-ctl label{white-space:nowrap}}
 /* carimbo da planta (acompanha o tema) */
 .carimbo{display:grid;grid-template-columns:2.2fr 1.6fr 2.2fr 1fr;border:1px solid var(--pl-borda);border-top:none;border-radius:0 0 6px 6px;background:var(--card);color:var(--ink);font-size:12px}
 .carimbo>div{padding:6px 10px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;min-width:0}
