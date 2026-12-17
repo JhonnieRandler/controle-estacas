@@ -583,20 +583,20 @@ function geometriaBase(){
 }
 // malha, contornos e blocos montados só com as estacas do recorte
 function estruturaPlanta(es, P, G = geometriaPlanta()){
-  const eixos = {}, linhas = {}, segBox = {}, blocos = {}, segAB = {}, blocosAB = {};
+  const eixos = {}, linhas = {}, segBox = {}, blocos = {}, segAB = {}, blocosAB = {}, segPts = {};
   const caixaAB = (o, q) => { const r = G.paraAB(q); o.a0 = Math.min(o.a0,r.a); o.a1 = Math.max(o.a1,r.a); o.b0 = Math.min(o.b0,r.b); o.b1 = Math.max(o.b1,r.b); };
   const novaAB = extra => ({a0:1e9, a1:-1e9, b0:1e9, b1:-1e9, ...extra});
   const caixa = (o, p) => { o.x0 = Math.min(o.x0,p.x); o.x1 = Math.max(o.x1,p.x); o.y0 = Math.min(o.y0,p.y); o.y1 = Math.max(o.y1,p.y); };
   const nova = extra => ({x0:1e9, x1:-1e9, y0:1e9, y1:-1e9, ...extra});
   for (const e of es){
     const p = P.get(e.id); if (!p) continue;
-    caixa(segBox[e.segmento] ||= nova(), p); caixaAB(segAB[e.segmento] ||= novaAB(), p);
+    caixa(segBox[e.segmento] ||= nova(), p); caixaAB(segAB[e.segmento] ||= novaAB(), p); (segPts[e.segmento] ||= []).push({...G.paraAB(p), col: e.tipo==="METALICA" ? /^(\d+)-/.exec(e.estaca)?.[1] : null});
     const m = /^(\d+)-([A-N])$/.exec(e.estaca);
     if (m && e.tipo==="METALICA"){ (eixos[m[1]] ||= []).push(p); (linhas[m[2]] ||= []).push(p); }
     if (e.tipo==="RAIZ"){ caixa(blocos[e.segmento+"|"+e.bloco_eixo] ||= nova({nome:e.bloco_eixo}), p); caixaAB(blocosAB[e.segmento+"|"+e.bloco_eixo] ||= novaAB({nome:e.bloco_eixo}), p); }
   }
   const ext = nova(); Object.values(segBox).forEach(b=>{ caixa(ext,{x:b.x0,y:b.y0}); caixa(ext,{x:b.x1,y:b.y1}); });
-  return {eixos, linhas, segBox, blocos, segAB, blocosAB, ext, G};
+  return {eixos, linhas, segBox, blocos, segAB, blocosAB, segPts, ext, G};
 }
 // desenho comum das plantas (painel e simulação): lajes, malha, nomes dos segmentos, blocos das raiz
 // Paletas da planta. No Painel e na Simulação as cores vêm do tema (variáveis --pl-* em css/app.css, claras ou
@@ -620,9 +620,15 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
     for (const v of s){ if (cur.length && v - cur[0] > 0.3){ if (cur.length > best.length) best = cur; cur = []; } cur.push(v); }
     if (cur.length > best.length) best = cur; return best.length ? best.reduce((a, b)=>a+b, 0)/best.length : 0; };
   const poli = (a0, a1, b0, b1) => [G.deAB(a0,b0), G.deAB(a1,b0), G.deAB(a1,b1), G.deAB(a0,b1)].map(q=>`${f(q.x)},${f(q.y)}`).join(" ");
-  for (const [sg,b] of Object.entries(E.segAB).sort((a,b)=>ordSeg(a[0],b[0]))){
+  // divisas entre segmentos vizinhos da laje convencional: metade do vão entre o último eixo de um e o primeiro do outro
+  const lims = {}, faixa = sg => { const m = new Map(); for (const q of E.segPts[sg] || []) if (q.col != null) (m.get(q.col) || m.set(q.col, []).get(q.col)).push(q.a);
+    const med = [...m.values()].map(l=>l.reduce((s, v)=>s+v, 0)/l.length); return med.length ? [Math.min(...med), Math.max(...med)] : null; };
+  const conv = Object.keys(E.segAB).filter(sg=>sg!=="04").sort(ordSeg);
+  conv.forEach((sg, i)=>{ const nx = conv[i+1], A = faixa(sg), B = nx && faixa(nx); if (!A || !B || B[0] - A[1] > 14) return;
+    const m = (A[1] + B[0])/2; (lims[sg] ||= {}).a1 = m; (lims[nx] ||= {}).a0 = m; });
+  for (const sg of Object.keys(E.segAB).sort(ordSeg)){
     const exp = sg==="04", pad = 2.6;
-    o += `<polygon class="seg" points="${poli(b.a0-pad, b.a1+pad, b.b0-pad, b.b1+pad)}" stroke-linejoin="round" ${pinta(exp ? pal.exp : pal.seg, exp ? pal.expL : pal.segL)} stroke-width="0.35"/>`;
+    o += `<polygon class="seg" points="${contornoSeg(E.segPts[sg], pad, lims[sg]).map(([a, b])=>G.deAB(a, b)).map(q=>`${f(q.x)},${f(q.y)}`).join(" ")}" stroke-linejoin="round" ${pinta(exp ? pal.exp : pal.seg, exp ? pal.expL : pal.segL)} stroke-width="0.35"/>`;
   }
   // malha: eixos (números no topo) e linhas (letras à esquerda), todos com a mesma inclinação
   const linhaMalha = (p1, p2, pl, rot) => `<line x1="${f(p1.x)}" y1="${f(p1.y)}" x2="${f(p2.x)}" y2="${f(p2.y)}" ${pinta("none", pal.malha)} stroke-width="0.18" stroke-dasharray="1.6 0.8 0.3 0.8"/>`
@@ -654,6 +660,43 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
   }
   return o;
 }
+// Contorno de um segmento que acompanha as estacas. Só metálicas: uma coluna por eixo; o topo e a base ligam a
+// primeira e a última estaca de cada eixo em linha reta e viram degrau onde o eixo é mais curto (dente).
+// Com estacas raiz (segmentos de arranque, 01A e 04): envoltória de todas as estacas, afastada de pad.
+// lim: {a0, a1} divisas com os segmentos vizinhos (metade do vão entre os eixos), para encostarem sem vão nem sobreposição
+function contornoSeg(pts, pad, lim = {}){
+  if (pts.some(q=>q.col == null)){
+    // cada estaca vira um quadrado na malha: bordas retas e cantos em esquadro, como nos outros segmentos
+    const P = pts.flatMap(q=>[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j])=>[q.a + i*pad, q.b + j*pad])).sort((x, y)=>x[0]-y[0] || x[1]-y[1]);
+    const giro = (o, a, b) => (a[0]-o[0])*(b[1]-o[1]) - (a[1]-o[1])*(b[0]-o[0]);
+    const meia = l => { const h = []; for (const q of l){ while (h.length > 1 && giro(h[h.length-2], h[h.length-1], q) <= 0) h.pop(); h.push(q); } h.pop(); return h; };
+    let h = [...meia(P), ...meia(P.slice().reverse())];
+    // borda encostada no vizinho: os vértices da ponta vão até a divisa
+    const aMin = Math.min(...h.map(q=>q[0])), aMax = Math.max(...h.map(q=>q[0]));
+    // até meio vão (4 m) da ponta: pega os dois cantos do último eixo mesmo com o eixo levemente inclinado
+    h = h.map(([a, b])=>[lim.a0 != null && a < aMin + 4 ? lim.a0 : lim.a1 != null && a > aMax - 4 ? lim.a1 : a, b]);
+    // diagonal grande de topo/base no sentido contrário ao das raiz vira degrau (ex.: dente do cais entre as linhas A e B do 01A)
+    const ca = h.reduce((s, q)=>s + q[0], 0)/h.length, cb = h.reduce((s, q)=>s + q[1], 0)/h.length, o = [];
+    h.forEach((p, i)=>{ const q = h[(i+1) % h.length], da = q[0]-p[0], db = q[1]-p[1]; o.push(p);
+      if (Math.abs(da) > 3*pad && Math.abs(db) > 3*pad && da*db < 0){
+        const c1 = [p[0], q[1]], c2 = [q[0], p[1]], d = c => Math.hypot(c[0]-ca, c[1]-cb);
+        o.push(d(c1) < d(c2) ? c1 : c2); } });
+    return o;
+  }
+  const g = new Map(); for (const q of pts) (g.get(q.col) || g.set(q.col, []).get(q.col)).push(q);
+  const col = [...g.values()].sort((x, y)=>x[0].a - y[0].a);
+  const ext = col.map(c=>{ const t = c.reduce((m, q)=>q.b < m.b ? q : m), u = c.reduce((m, q)=>q.b > m.b ? q : m); return {t: {...t}, u: {...u}}; });
+  // eixos das pontas com estacas desalinhadas (ex.: eixo 0 do 01A): a borda corre paralela à reta t–u e passa por fora de todas
+  for (const [i, s] of [[0, -1], [col.length-1, 1]]){ const {t, u} = ext[i], k = (u.a - t.a)/((u.b - t.b) || 1);
+    const d = Math.max(0, ...col[i].map(q=>s*(q.a - (t.a + k*(q.b - t.b))))); t.a += s*d; u.a += s*d;
+    const l = s < 0 ? lim.a0 : lim.a1; if (l != null){ t.a = u.a = l - s*pad; } }
+  const cadeia = (k, s) => { const o = []; ext.forEach((x, i)=>{ const q = x[k], ant = ext[i-1]?.[k];
+      if (ant && Math.abs(q.b - ant.b) > 2){ const m = (ant.a + q.a)/2; o.push([m, ant.b + s*pad], [m, q.b + s*pad]); }
+      o.push([q.a, q.b + s*pad]); });
+    o.unshift([o[0][0] - pad, o[0][1]]); o.push([o[o.length-1][0] + pad, o[o.length-1][1]]); return o; };
+  return [...cadeia("t", -1), ...cadeia("u", 1).reverse()];
+}
+console.assert(contornoSeg([{a:0,b:0,col:1},{a:0,b:8,col:1},{a:8,b:8,col:2},{a:8,b:16,col:2},{a:16,b:0,col:3},{a:16,b:16,col:3}], 1).length === 16, "contornoSeg: degraus");
 function desenhoNorteEscala(G, ext, temMalha, pal = PAL_TEMA){
   const f = n => n.toFixed(2); let o = "";
   // norte e escala
