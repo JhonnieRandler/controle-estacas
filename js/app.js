@@ -309,7 +309,7 @@ function interferenciasDe(id, aps){
   }).sort((a, b)=>a.data.localeCompare(b.data));
 }
 const COR_INTERF = "#d93025";
-function calcular(){
+function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e atraso do plano)
   IDX = new Map(S.estacas.map(e=>[e.id,e]));
   processarPlano();
   const porEstaca = {};
@@ -354,7 +354,7 @@ function calcular(){
     const dataExec = concl.has(etP) ? aps.filter(a=>a.etapa===etP && a.concluida).map(a=>a.data).sort().pop() : null;
     statusEst[e.id] = {
       plano: pl || null, dataExec,
-      atrasoPlano: pl ? (dataExec ? Math.round((new Date(dataExec)-new Date(pl.fim))/864e5) : (hoje()>pl.fim ? Math.round((new Date(hoje())-new Date(pl.fim))/864e5) : null)) : null,
+      atrasoPlano: pl ? (dataExec ? Math.round((new Date(dataExec)-new Date(pl.fim))/864e5) : (ref>pl.fim ? Math.round((new Date(ref)-new Date(pl.fim))/864e5) : null)) : null,
       arrConcl: !!dataArr, dataArr, peso: pw ? pw.peso : 0, pesoEtapas: pw ? pw.peso * nConcl/ets.length : 0,
       status, ints, intAtiva, nConcl, nEtapas: ets.length, pct: nConcl/ets.length, concl, iniciadas,
       dataIni: datas[0]||null,
@@ -365,7 +365,7 @@ function calcular(){
       // cura da argamassa (raiz): automática, CURA_DIAS dias após a injeção concluída
       curaFim: e.tipo==="RAIZ" && dataExec ? somaDias(dataExec, CURA_DIAS) : null
     };
-    statusEst[e.id].curado = !!statusEst[e.id].curaFim && hoje() >= statusEst[e.id].curaFim;
+    statusEst[e.id].curado = !!statusEst[e.id].curaFim && ref >= statusEst[e.id].curaFim;
   }
   // blocos das estacas raiz
   montarBlocos();
@@ -378,12 +378,12 @@ function calcular(){
     // sequência obrigatória: estacas injetadas → arrasamento → forma → armadura/concretagem → cura do bloco
     const ARR = liberacao && reg.ARR ? reg.ARR : null, FORMA = ARR && reg.FORMA ? reg.FORMA : null, ARMCONC = FORMA && reg.ARMCONC ? reg.ARMCONC : null;
     const curaBlocoFim = ARMCONC ? somaDias(ARMCONC, CURA_DIAS) : null;
-    const datas = {ARR, FORMA, ARMCONC, CURA_BLOCO: curaBlocoFim && hoje() >= curaBlocoFim ? curaBlocoFim : null};
+    const datas = {ARR, FORMA, ARMCONC, CURA_BLOCO: curaBlocoFim && ref >= curaBlocoFim ? curaBlocoFim : null};
     const frac = {EXEC: sts.reduce((s, x)=>s + x.pct, 0)/n, CURA_EST: nCurado/n, ARR: ARR?1:0, FORMA: FORMA?1:0, ARMCONC: ARMCONC?1:0, CURA_BLOCO: datas.CURA_BLOCO?1:0};
     const ets = b.grupo?.etapas || [];
     const peso = ets.reduce((s, x)=>s + x.peso, 0), ganho = ets.reduce((s, x)=>s + x.peso*(frac[x.chave]||0), 0);
     const status = datas.CURA_BLOCO ? "Concluído" : ARMCONC ? "Bloco em cura" : FORMA ? "Forma aplicada" : ARR ? "Arrasado"
-      : liberacao ? (hoje() >= liberacao ? "Liberado para arrasamento" : "Estacas em cura")
+      : liberacao ? (ref >= liberacao ? "Liberado para arrasamento" : "Estacas em cura")
       : sts.some(s=>s.status!=="Não iniciada") ? "Estacas em execução" : "Não iniciado";
     const ignorado = ["ARR","FORMA","ARMCONC"].filter(k=>reg[k] && !({ARR, FORMA, ARMCONC})[k]);
     blocos[b.chave] = {...b, n, nExec, nCurado, liberacao, datas, curaBlocoFim, frac, peso, ganho, status, ignorado};
@@ -2195,7 +2195,23 @@ function svgPlanta(es, W, H){
   o += desenhoNorteEscala(G, ext, temMalha, PAL_CLARO);
   return `<svg viewBox="${f(x)} ${f(y)} ${f(w)} ${f(h)}" width="${W}" height="${H}" font-family="Segoe UI,Arial,sans-serif">${o}</svg>`;
 }
+// Relatório na data "até" do período (como na Dragagem): realizado só com o que foi lançado até essa data,
+// previsto e tendência na mesma data. Os dados são recortados só durante o desenho e voltam em seguida.
 function renderRelatorio(){
+  const ate = periodoRelatorio()[1], ref = ate < hoje() ? ate : hoje(), cedo = d => !d || d <= ref;
+  const orig = {apontamentos: S.apontamentos, blocos: S.blocos, interferencias: S.interferencias};
+  try {
+    S.apontamentos = orig.apontamentos.filter(a=>cedo(a.data));
+    S.blocos = Object.fromEntries(Object.entries(orig.blocos || {}).map(([k, r])=>[k,
+      Object.fromEntries(Object.entries(r).filter(([, d])=>!/^\d{4}-\d{2}-\d{2}$/.test(d) || cedo(d)))]));
+    S.interferencias = Object.fromEntries(Object.entries(orig.interferencias || {}).map(([k, l])=>[k, l.filter(x=>cedo(x.data))]).filter(([, l])=>l.length));
+    C = calcular(ref); desenharRelatorio(ate);
+  } finally { Object.assign(S, orig); C = calcular(); }
+}
+function desenharRelatorio(hj){
+  // tendência só para quem vê o cronograma, e só na versão "Com cronograma" (como na Dragagem)
+  const comCron = VE_CRON && REL.ver === "cron";
+  $("#rel-ver-l").hidden = !VE_CRON; $("#rel-ver").value = REL.ver;
   $("#rel-folha").classList.toggle("com-fundo", $("#rel-fundo").checked);
   const area = valorSeg("p-area"), disc = valorSeg("p-disc"), seg = segsSel();
   $("#rel-area").value = area; $("#rel-disc").value = disc;
@@ -2205,23 +2221,23 @@ function renderRelatorio(){
   $("#rel-seg").innerHTML = bts.map(b=>`<option value="${esc(b.dataset.v)}" ${b.disabled ? "disabled" : ""}>${b.dataset.v ? esc(b.dataset.v) : "Todos os segmentos"}</option>`).join("")
     + (seg.includes(",") ? `<option value="${esc(seg)}">${esc(seg.split(",").join(" + "))}</option>` : "");
   $("#rel-seg").value = seg;
-  const lista = filtraEstacas(area, disc, seg), hj = hoje();
+  const lista = filtraEstacas(area, disc, seg);
   const st = lista.map(e=>C.statusEst[e.id]);
   const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
   const intf = st.filter(s=>s.status==="Interferência").length;
   const pc = v => fmt(v*100, 2) + "%";
-  const av = avancoPond(lista), bl = previstoPond(lista, hj, "bl"), td = VE_CRON ? previstoPond(lista, hj, "td") : null;
+  const av = avancoPond(lista), bl = previstoPond(lista, hj, "bl"), td = comCron ? previstoPond(lista, hj, "td") : null;
   const desvio = (r, p) => { const d = (r - p)*100; return `<span class="${d < -0.005 ? "rf-neg" : "rf-pos"}">${d >= 0 ? "+" : ""}${fmt(d, 2)} p.p.</span>`; };
   const recorte = [AREA_NOME[area], DISC_NOME[disc], nomeSegs(seg)].filter(Boolean).join(" · ");
   // barra com marcadores de previsto
   const barra = (r, b, t, alta) => `<div class="rf-barra${alta ? " alta" : ""}"><i style="width:${Math.min(100, r*100)}%"></i>
     <b class="mk-bl" style="left:${Math.min(100, b*100)}%" title="Baseline"></b>${t == null ? "" : `<b class="mk-td" style="left:${Math.min(100, t*100)}%" title="Tendência"></b>`}</div>`;
-  const linha = (rot, es) => { const r = avancoPond(es), b = previstoPond(es, hj, "bl"), t = VE_CRON ? previstoPond(es, hj, "td") : null;
+  const linha = (rot, es) => { const r = avancoPond(es), b = previstoPond(es, hj, "bl"), t = comCron ? previstoPond(es, hj, "td") : null;
     const o2 = es.filter(e=>C.statusEst[e.id].status==="Concluída").length;
     return `<div class="rf-lin"><div class="rf-lin-t"><span>${rot} <small>${o2}/${es.length} estacas</small></span><span><b>${pc(r)}</b> <small>${t == null ? "" : `tend. ${pc(t)} · `}base ${pc(b)}</small></span></div>${barra(r, b, t)}</div>`; };
   const disc3 = [["RAIZ","Estaca raiz Ø410","#3b7dd8"],["1016","Metálica Ø1016","#e08a3c"],["1219","Metálica Ø1219","#6b4fbb"]]
     .map(([k, n, c])=>{ const es = lista.filter(e=>tipoChave(e)===k); return es.length ? linha(`<i class="rf-dot" style="background:${c}"></i>${n}`, es) : ""; }).join("");
-  const segs = [...new Set(lista.map(e=>e.segmento))].sort(ordSeg).map(sg=>{ const es = lista.filter(e=>e.segmento===sg), r = avancoPond(es), t = VE_CRON ? previstoPond(es, hj, "td") : null;
+  const segs = [...new Set(lista.map(e=>e.segmento))].sort(ordSeg).map(sg=>{ const es = lista.filter(e=>e.segmento===sg), r = avancoPond(es), t = comCron ? previstoPond(es, hj, "td") : null;
     return `<div class="rf-seg"><div class="rf-seg-n">${esc(nomeSegmento(sg))}</div><div class="rf-seg-v">${pc(r)}</div>${barra(r, previstoPond(es, hj, "bl"), t)}<div class="rf-seg-q">${es.filter(e=>C.statusEst[e.id].status==="Concluída").length}/${es.length} estacas${t == null ? "" : ` · tend. ${pc(t)}`}</div></div>`; }).join("");
   // blocos das estacas raiz do recorte
   const blocos = [...new Set(lista.map(e=>C.statusEst[e.id].bloco).filter(Boolean))].map(k=>C.blocos[k]).sort((a, b)=>ordSeg(a.segmento, b.segmento) || ordSeg(a.nome, b.nome));
@@ -2254,11 +2270,11 @@ function renderRelatorio(){
         <div class="rf-card rf-hero">
           <h3>Avanço físico</h3>
           <div class="rf-hero-l"><div class="rf-big">${pc(av)}</div>
-            <div class="rf-prev"><p class="rf-prev-t">Previsto para hoje</p>${td == null ? "" : `<div><span>Tendência (${esc(CRONO_REF)})</span><b>${pc(td)}</b>${desvio(av, td)}</div>`}<div><span>Baseline</span><b>${pc(bl)}</b>${desvio(av, bl)}</div></div></div>
+            <div class="rf-prev"><p class="rf-prev-t">Previsto em ${fmtData(hj).slice(0, 5)}</p>${td == null ? "" : `<div><span>Tendência (${esc(CRONO_REF)})</span><b>${pc(td)}</b>${desvio(av, td)}</div>`}<div><span>Baseline</span><b>${pc(bl)}</b>${desvio(av, bl)}</div></div></div>
           ${barra(av, bl, td, true)}
           <div class="rf-hero-r"><div class="rf-cont"><b>${ok}</b>/${tot} estacas concluídas · <b>${run}</b> em execução${intf ? ` · <b style="color:#d93025">${intf}</b> com interferência` : ""} · <b>${tot - ok - run - intf}</b> não iniciadas</div></div>
         </div>
-        <div class="rf-card"><div class="rf-card-t"><h3>Avanço por disciplina</h3><div class="rf-mk"><span><i class="g"></i>Realizado</span>${VE_CRON ? '<span><i class="t"></i>Tendência</span>' : ""}<span><i class="b"></i>Baseline</span></div></div>${disc3 || '<p class="rf-vazio">—</p>'}</div>
+        <div class="rf-card"><div class="rf-card-t"><h3>Avanço por disciplina</h3><div class="rf-mk"><span><i class="g"></i>Realizado</span>${comCron ? '<span><i class="t"></i>Tendência</span>' : ""}<span><i class="b"></i>Baseline</span></div></div>${disc3 || '<p class="rf-vazio">—</p>'}</div>
         ${blocosHtml}
         <div class="rf-card rf-sem"><h3>${esc(nomePer)} <small>${fmtData(pIni)} a ${fmtData(pFim)}</small></h3>
           <div class="rf-kpis mini q4 prod"><div><b>${cPer}</b><span>concluídas</span></div>
@@ -2272,11 +2288,11 @@ function renderRelatorio(){
         </div>
       </div>
     </div>
-    <div class="rf-rod">Avanço físico ponderado pelos pesos do cronograma (extrato ${esc(CRONO_REF)}). Estacas raiz: o peso está no arrasamento e na cura do bloco. Previsto: baseline e tendência na data de hoje. Gerado em ${fmtData(hj)} às ${new Date().toTimeString().slice(0,5)}.</div>`;
+    <div class="rf-rod">Avanço físico ponderado pelos pesos do cronograma (extrato ${esc(CRONO_REF)}). Estacas raiz: o peso está no arrasamento e na cura do bloco. Realizado, baseline${comCron ? " e tendência" : ""} na data da posição. Gerado em ${fmtData(hoje())} às ${new Date().toTimeString().slice(0,5)}.</div>`;
   escalarRelatorio();
 }
 // ---- período de produção do relatório ----
-const REL = {per: "7", de: null, ate: null};
+const REL = {per: "7", de: null, ate: null, ver: "cron"};
 function periodoRelatorio(){
   const hj = hoje(), seg = segundaDe(hj), mes = hj.slice(0, 8) + "01";
   const mesAnt = (()=>{ const d = new Date(mes + "T12:00"); d.setMonth(d.getMonth() - 1); return isoDe(d); })();
@@ -2289,6 +2305,7 @@ function periodoRelatorio(){
   return [a, b];
 }
 $("#rel-fundo").onchange = () => renderRelatorio();
+$("#rel-ver").onchange = ev => { REL.ver = ev.target.value; renderRelatorio(); };
 $("#rel-per").onchange = ev => { REL.per = ev.target.value; renderRelatorio(); };
 ["#rel-de", "#rel-ate"].forEach(s=>$(s).addEventListener("change", ()=>{ REL.per = "pers"; REL.de = $("#rel-de").value; REL.ate = $("#rel-ate").value; renderRelatorio(); }));
 // Produção de um conjunto de estacas num período. Etapa concluída sem nenhuma medição (cota ou volume) conta
