@@ -195,16 +195,21 @@ if (CRONO){
   for (const g of CRONO.grupos){
     GRUPOS.set(g.grupo, g);
     PESO_TOTAL += g.peso_total;
-    const n = g.estacas.length;
     const ex = g.execucao || {};
     // pesoAv: peso total do grupo no cronograma (estacas + cura do bloco / provas de carga) dividido igualmente
-    // entre as estacas do grupo — é o peso usado no avanço físico do painel
-    for (const id of g.estacas) PESO.set(id, {grupo: g.grupo, peso: n ? g.arrasamento.peso/n : 0, pesoAv: n ? g.peso_total/n : 0, atividade: g.arrasamento.id,
+    // entre as estacas do grupo — é o peso usado no avanço físico do painel.
+    // Só as estacas do tipo do grupo levam peso: no grupo 1470 (Ø1016 no P6) a 1-H passou a Ø1219 no executivo, e
+    // o avanço do Ø1016 precisa ter o peso inteiro do grupo para bater com a curva do P6.
+    const tp = id => { const e = S.estacas.find(x=>x.id===id); return e ? (e.tipo==="RAIZ" ? "RAIZ" : String(e.diametro_mm)) : null; };
+    const cont = new Map(); for (const id of g.estacas) cont.set(tp(id), (cont.get(tp(id)) || 0) + 1);
+    const tipoG = [...cont].sort((x, y)=>y[1]-x[1])[0]?.[0], n = cont.get(tipoG) || 0;
+    for (const id of g.estacas){ const k = tp(id)===tipoG ? 1 : 0;
+      PESO.set(id, {grupo: g.grupo, peso: n ? k*g.arrasamento.peso/n : 0, pesoAv: n ? k*g.peso_total/n : 0, atividade: g.arrasamento.id,
       blIni: g.arrasamento.bl_ini, blFim: g.arrasamento.bl_fim, tdIni: g.arrasamento.tend_ini, tdFim: g.arrasamento.tend_fim,
       // janela de execução das estacas do grupo: raiz = perfuração, armadura e injeção (a estaca termina na injeção);
       // metálicas = início da cravação até o arrasamento
       exBl: g.etapas && ex.bl_fim ? [ex.bl_ini, ex.bl_fim] : [ex.bl_ini || g.bl_ini, g.arrasamento.bl_fim],
-      exTd: g.etapas && ex.tend_fim ? [ex.tend_ini, ex.tend_fim] : [ex.tend_ini || g.tend_ini, g.arrasamento.tend_fim]});
+      exTd: g.etapas && ex.tend_fim ? [ex.tend_ini, ex.tend_fim] : [ex.tend_ini || g.tend_ini, g.arrasamento.tend_fim]}); }
     if (!g.etapas) for (const x of g.extras) if (x.peso > 0) EXTRAS.push({...x, grupo: g.grupo, grupoNome: g.nome, segmento: (g.estacas[0]||"").split("|")[0],
       tipoItem: /prova/i.test(x.nome) ? "Prova de carga" : "Concretagem do bloco"});
   }
