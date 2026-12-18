@@ -568,7 +568,15 @@ function renderPainel(){
 function anguloCais(){
   const es = S.estacas.filter(e=>e.coord_E!=null);
   const mx = es.reduce((s,e)=>s+e.coord_E,0)/es.length, my = es.reduce((s,e)=>s+e.coord_S,0)/es.length;
-  let sxx=0, syy=0, sxy=0; es.forEach(e=>{ const dx=e.coord_E-mx, dy=e.coord_S-my; sxx+=dx*dx; syy+=dy*dy; sxy+=dx*dy; });
+  // direção das linhas (A, B, C...) das metálicas da laje convencional: covariância de cada linha em torno da
+  // própria média, somada. Assim as linhas ficam na horizontal; a diagonal das raiz e a expansão não entram.
+  const linhas = new Map();
+  for (const e of es){ const L = e.tipo!=="RAIZ" && e.segmento!=="04" && /-([A-Z])\d*$/.exec(e.estaca)?.[1];
+    if (L) (linhas.get(L) || linhas.set(L, []).get(L)).push(e); }
+  let sxx=0, syy=0, sxy=0;
+  for (const l of linhas.values()){ if (l.length < 3) continue;
+    const lx = l.reduce((s,e)=>s+e.coord_E,0)/l.length, ly = l.reduce((s,e)=>s+e.coord_S,0)/l.length;
+    l.forEach(e=>{ const dx=e.coord_E-lx, dy=e.coord_S-ly; sxx+=dx*dx; syy+=dy*dy; sxy+=dx*dy; }); }
   return {th: 0.5*Math.atan2(2*sxy, sxx-syy), mx, my};
 }
 // Ajuste linear simples y = a + b·x
