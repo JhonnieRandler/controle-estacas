@@ -2297,6 +2297,7 @@ function desenharRelatorio(hj){
       </div>
     </div>
     <div class="rf-rod">Avanço físico ponderado pelos pesos do cronograma (extrato ${esc(CRONO_REF)}). Estacas raiz: o peso está no arrasamento e na cura do bloco. Realizado, baseline${comCron ? " e tendência" : ""} na data da posição. Gerado em ${fmtData(hoje())} às ${new Date().toTimeString().slice(0,5)}.</div>`;
+  const D = $("#rel-folha .rf-dir"); if (D && D.scrollHeight > D.clientHeight + 1) D.classList.add("aperta");
   escalarRelatorio();
 }
 // ---- período de produção do relatório ----
