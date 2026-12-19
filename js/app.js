@@ -1346,8 +1346,8 @@ $("#dlg-x").onclick = () => $("#dlg").close();
 
 /* ===================== ARMAÇÃO: TRAMOS ===================== */
 // A armação de cada estaca é montada em tramos (barras de até 12 m, emendados por traspasse na instalação).
-// Dentro de um grupo os tramos são iguais e não têm estaca certa até a instalação, por isso a produção é contada
-// por grupo e tramo; o app distribui o que foi montado pelas estacas na ordem de execução.
+// A produção aponta, estaca por estaca, cada tramo montado e a espera dele (S.armacao: {estacaId: {t: [{m, e}]}},
+// m = data da montagem, e = data da espera).
 // Só quem tem o papel "produção" ou edita vê e lança (por enquanto).
 const PRODUCAO = EDITOR || document.body.dataset.producao === "1";
 // quem vê a planta pintada pela armação e o resumo do Painel: produção, editores e gerentes
@@ -1381,83 +1381,40 @@ console.assert(tramosDe({id:"t|x", segmento:"02", tipo:"METALICA", estaca:"x", d
 const ARM_NOME = {nada:"Nenhum tramo pronto", parcial:"Tramos em montagem", pronta:"Pronta para instalar", inst:"Instalada"};
 const ARM_COR = () => ({nada: PAL_TEMA.naoIni, parcial:"#f0b400", pronta:"#2a9df4", inst:"#2e8b57"});
 const etapaArm = e => etapasDe(e).find(t=>/armação/i.test(t.nome));
-// distribuição do que foi montado (S.armacao: {id: {grupo, tramo, qtd, data}}) pelas estacas de cada grupo.
-// Instalações a partir do primeiro lançamento do grupo consomem um tramo de cada; as anteriores (antes do controle) não.
-// O saldo vai para as estacas não instaladas: primeiro as já iniciadas, depois na ordem do cadastro.
-let _aloc = null;
-function alocacaoArm(){
-  if (_aloc && _aloc.C === C) return _aloc;
-  const porGrupo = new Map();
-  for (const e of S.estacas){ const g = tramosDe(e).grupo; (porGrupo.get(g) || porGrupo.set(g, []).get(g)).push(e); }
-  const regs = Object.values(S.armacao || {}), est = new Map(), grupos = new Map();
-  for (const [g, es] of porGrupo){
-    const tr = tramosDe(es[0]), rg = regs.filter(r=>r.grupo===g), inicio = rg.map(r=>r.data).sort()[0] || null;
-    const mont = tr.t.map((_, k)=>rg.filter(r=>+r.tramo===k+1).reduce((s, r)=>s + (+r.qtd || 0), 0));
-    const dataInst = e => { const et = etapaArm(e), s = C.statusEst[e.id];
-      return et && s.concl.has(et.id) ? S.apontamentos.filter(a=>a.estacaId===e.id && a.etapa===et.id && a.concluida).map(a=>a.data).sort().pop() || "" : null; };
-    const inst = es.filter(e=>dataInst(e)!=null), consumo = inicio ? inst.filter(e=>dataInst(e) >= inicio).length : 0;
-    const saldo = mont.map(m=>Math.max(0, m - consumo));
-    const fila = es.filter(e=>dataInst(e)==null).sort((a, b)=>(C.statusEst[a.id].iniciadas.size ? 0 : 1) - (C.statusEst[b.id].iniciadas.size ? 0 : 1));
-    const resto = [...saldo];
-    for (const e of fila) est.set(e.id, tr.t.map((_, k)=>resto[k] > 0 ? (resto[k]--, true) : false));
-    for (const e of inst) est.set(e.id, tr.t.map(()=>true));
-    const faixa = tr.t.map((_, k)=>{ const v = es.map(e=>tramosDe(e).t[k]); const a = Math.min(...v), b = Math.max(...v); return a === b ? fmt(a) : `${fmt(a, 1)}–${fmt(b, 1)}`; });
-    grupos.set(g, {g, nome: tr.nomeGrupo, t: tr.t, faixa, doc: tr.doc, estimado: tr.estimado, n: es.length, nInst: inst.length, consumo, mont, saldo,
-      prontas: fila.filter(e=>est.get(e.id).every(Boolean)).length, regs: rg, seg: es[0].segmento, tipo: tipoChave(es[0])});
-  }
-  return _aloc = {C, est, grupos};
-}
 function armacaoDe(e, s = C.statusEst[e.id]){
-  const tr = tramosDe(e), prontos = alocacaoArm().est.get(e.id) || tr.t.map(()=>false), np = prontos.filter(Boolean).length;
-  const et = etapaArm(e), inst = !!et && s.concl.has(et.id);
-  return {...tr, prontos, np, n: tr.t.length, estado: inst ? "inst" : np === tr.t.length ? "pronta" : np ? "parcial" : "nada"};
+  const tr = tramosDe(e), reg = S.armacao?.[e.id]?.t || [], et = etapaArm(e), inst = !!et && s.concl.has(et.id);
+  const prontos = tr.t.map((_, k)=>inst || !!reg[k]?.m), esperas = tr.t.map((_, k)=>inst || !!reg[k]?.e);
+  const np = prontos.filter(Boolean).length, ne = esperas.filter(Boolean).length, n = tr.t.length;
+  return {...tr, reg, prontos, esperas, np, ne, n, estado: inst ? "inst" : np === n && ne === n ? "pronta" : np || ne ? "parcial" : "nada"};
 }
+console.assert((()=>{ const r = {t: [12, 12]}; return r.t.map((_, k)=>!![{m:"x"}][k]?.m).join() === "true,false"; })(), "armacaoDe: tramos");
 function renderArm(){
   if (!PRODUCAO) return;
-  const seg = $("#a-seg").value, tipo = $("#a-tipo").value, A = alocacaoArm();
-  const gs = [...A.grupos.values()].filter(g=>(!seg || g.seg===seg) && (!tipo || g.tipo===tipo));
-  // formulário: grupo e tramo
-  const sel = $("#am-grupo"), atual = sel.value;
-  sel.innerHTML = gs.map(g=>`<option value="${esc(g.g)}" ${g.g===atual?"selected":""}>${esc(g.nome)} (${g.n} estacas)</option>`).join("");
-  const g0 = A.grupos.get(sel.value), selT = $("#am-tramo"), tAt = selT.value;
-  selT.innerHTML = g0 ? g0.t.map((m, k)=>`<option value="${k+1}" ${String(k+1)===tAt?"selected":""}>T${k+1} · ${g0.faixa[k]} m${k===0?" (topo)":k===g0.t.length-1?" (pé)":""}</option>`).join("") : "";
-  $("#t-arm").innerHTML = `<thead><tr><th>Grupo</th><th>Estacas</th><th>Tramos montados / necessários · em estoque</th><th>Prontas para instalar</th><th>Fonte</th></tr></thead><tbody>${gs.map(g=>`<tr>
-    <td><b>${esc(g.nome)}</b></td><td>${g.n}${g.nInst ? ` <span class="muted">(${g.nInst} instaladas)</span>` : ""}</td>
-    <td><div class="tramos">${g.t.map((m, k)=>`<span class="tramo ${g.saldo[k] ? "ok" : ""}"><b>T${k+1}</b> ${g.faixa[k]} m · ${g.mont[k]}/${g.n - (g.nInst - g.consumo)}${g.saldo[k] ? ` · <b>${g.saldo[k]}</b> em estoque` : ""}</span>`).join("")}</div></td>
-    <td>${g.prontas || "–"}</td><td class="muted" style="font-size:11px">${g.estimado ? "estimado (sem desenho)" : esc(g.doc)}</td></tr>`).join("")}</tbody>`;
-  // lançamentos (mais recentes primeiro)
-  const regs = Object.entries(S.armacao || {}).map(([id, r])=>({id, ...r})).filter(r=>gs.some(g=>g.g===r.grupo)).sort((a, b)=>(b.data + b.criadoEm).localeCompare(a.data + a.criadoEm));
-  $("#t-arm-lanc").innerHTML = `<thead><tr><th>Data</th><th>Grupo</th><th>Tramo</th><th>Quantidade</th><th></th></tr></thead><tbody>${regs.slice(0, 200).map(r=>{ const g = A.grupos.get(r.grupo);
-    return `<tr><td>${fmtData(r.data)}</td><td>${esc(g?.nome || r.grupo)}</td><td>T${r.tramo}${g ? ` · ${g.faixa[r.tramo-1]} m` : ""}</td><td>${r.qtd}</td>
-      <td style="white-space:nowrap"><button type="button" class="btn sec sm" data-ed="${esc(r.id)}">Editar</button> <button type="button" class="btn sec sm" data-del="${esc(r.id)}">Excluir</button></td></tr>`; }).join("") || '<tr><td colspan="5" class="muted">Nenhum lançamento ainda.</td></tr>'}</tbody>`;
+  const seg = $("#a-seg").value, tipo = $("#a-tipo").value, q = $("#a-busca").value.trim().toLowerCase(), so = $("#a-pend").checked;
+  const l = S.estacas.filter(e=>(!seg || e.segmento===seg) && (!tipo || tipoChave(e)===tipo) && (!q || e.estaca.toLowerCase().includes(q)))
+    .map(e=>({e, a: armacaoDe(e)})).filter(x=>!so || x.a.estado==="nada" || x.a.estado==="parcial");
+  const cor = ARM_COR(), bt = (e, k, campo, nome, d) => `<button type="button" class="tb ${d ? "ok" : ""}" data-id="${esc(e.id)}" data-k="${k}" data-c="${campo}" title="${d ? `${nome} em ${fmtData(d)} (clique para desfazer)` : `Marcar ${nome.toLowerCase()} como pronta`}">${nome}${d ? ` <small>${fmtData(d).slice(0, 5)}</small>` : ""}</button>`;
+  $("#a-count").textContent = `${l.length} estacas`;
+  $("#t-arm").innerHTML = `<thead><tr><th>Estaca</th><th>Situação</th><th>Tramos (de cima para baixo): armação e espera</th><th>Fonte</th></tr></thead><tbody>${l.slice(0, 300).map(({e, a})=>`<tr>
+    <td><b>${esc(e.estaca)}</b><div class="muted" style="font-size:11px">${esc(nomeSegmento(e.segmento))} · ${tipoNome(e)}</div></td>
+    <td><i class="lg" style="background:${cor[a.estado]}"></i> ${ARM_NOME[a.estado]}</td>
+    <td><div class="tramos">${a.t.map((m, k)=>`<span class="tramo"><b>T${k+1}</b> ${fmt(m)} m ${a.estado==="inst" ? "" : bt(e, k, "m", "Armação", a.reg[k]?.m) + bt(e, k, "e", "Espera", a.reg[k]?.e)}</span>`).join("")}</div></td>
+    <td class="muted" style="font-size:11px">${a.estimado ? "estimado (sem desenho)" : esc(a.doc)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nenhuma estaca neste filtro.</td></tr>'}</tbody>`;
 }
-["#a-seg","#a-tipo","#am-grupo"].forEach(s=>$(s).addEventListener("change", renderArm));
+["#a-seg","#a-tipo","#a-pend"].forEach(s=>$(s).addEventListener("change", renderArm));
+$("#a-busca").addEventListener("input", renderArm);
 $("#am-data").value = hoje();
-let armEditando = null;   // id do lançamento de montagem em edição (o formulário de cima passa a salvar nele)
-function modoEdicaoArm(id){
-  armEditando = id; const f = $("#am-form"), r = id && S.armacao[id];
-  $("#am-salvar").textContent = r ? "Salvar alterações" : "Lançar tramos montados";
-  $("#am-cancelar").style.display = r ? "" : "none";
-  if (r){ $("#a-seg").value = ""; $("#a-tipo").value = ""; f.grupo.value = r.grupo; renderArm(); f.tramo.value = String(r.tramo); f.qtd.value = r.qtd; f.data.value = r.data;
-    f.scrollIntoView({block: "nearest", behavior: "smooth"}); }
-  else { f.qtd.value = ""; f.data.value = hoje(); }
-}
-$("#am-cancelar").onclick = () => modoEdicaoArm(null);
-$("#am-form").addEventListener("submit", ev=>{
-  ev.preventDefault();
-  const f = ev.target, qtd = Math.round(Number(f.qtd.value));
-  if (!f.grupo.value || !(qtd > 0)) return;
-  const ant = armEditando && S.armacao[armEditando];
-  const id = ant ? armEditando : "arm" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  S.armacao[id] = {grupo: f.grupo.value, tramo: Number(f.tramo.value), qtd, data: f.data.value || hoje(), criadoEm: ant?.criadoEm || new Date().toISOString(), ...(ant ? {alteradoEm: new Date().toISOString()} : {})};
-  modoEdicaoArm(null); salvar(); render();
-  toast(ant ? "Lançamento atualizado" : `${qtd} tramo${qtd > 1 ? "s" : ""} lançado${qtd > 1 ? "s" : ""}`);
-});
-$("#t-arm-lanc").addEventListener("click", ev=>{
-  const e = ev.target.closest("[data-ed]"); if (e){ modoEdicaoArm(e.dataset.ed); return; }
-  const b = ev.target.closest("[data-del]"); if (!b || !confirm("Excluir este lançamento de tramos montados?")) return;
-  if (armEditando === b.dataset.del) modoEdicaoArm(null);
-  delete S.armacao[b.dataset.del]; salvar(); render();
+$("#t-arm").addEventListener("click", ev=>{
+  const b = ev.target.closest("button.tb[data-id]"); if (!b) return;
+  const id = b.dataset.id, k = +b.dataset.k, c = b.dataset.c, e = S.estacas.find(x=>x.id===id), n = tramosDe(e).t.length;
+  const r = S.armacao[id] ? structuredClone(S.armacao[id]) : {t: []};
+  while (r.t.length < n) r.t.push({});
+  const nome = c === "m" ? "armação" : "espera";
+  if (r.t[k][c]){ if (!confirm(`Desfazer a ${nome} do tramo T${k+1} da estaca ${e.estaca}?`)) return; delete r.t[k][c]; }
+  else r.t[k][c] = $("#am-data").value || hoje();
+  r.t = r.t.map(x=>x || {});
+  if (r.t.every(x=>!x.m && !x.e)) delete S.armacao[id]; else S.armacao[id] = {...r, em: new Date().toISOString()};
+  salvar(); render();
 });
 $("#arm-resumo").addEventListener("click", ev=>{ const c = ev.target.closest(".chip[data-id]"); if (c) abrirEstaca(c.dataset.id); });
 // resumo no Painel (mesmo recorte da planta)
@@ -1466,7 +1423,7 @@ function renderArmResumo(ids){
   const l = S.estacas.filter(e=>ids.has(e.id)).map(e=>({e, a: armacaoDe(e)})), c = k => l.filter(x=>x.a.estado===k).length;
   const prontas = l.filter(x=>x.a.estado==="pronta"), cor = ARM_COR();
   $("#arm-resumo").innerHTML = `<div class="arm-kp">${["pronta","parcial","nada","inst"].map(k=>`<span><i class="lg" style="background:${cor[k]}"></i>${ARM_NOME[k]}: <b>${c(k)}</b></span>`).join("")}</div>
-    ${prontas.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">Prontas aguardando instalação (pela ordem de execução):</div><div class="chips">${prontas.map(x=>`<span class="chip click" data-id="${esc(x.e.id)}">${esc(x.e.estaca)}</span>`).join("")}</div>` : ""}`;
+    ${prontas.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">Prontas (armação e esperas) aguardando instalação:</div><div class="chips">${prontas.map(x=>`<span class="chip click" data-id="${esc(x.e.id)}">${esc(x.e.estaca)}</span>`).join("")}</div>` : ""}`;
 }
 
 /* ===================== VISTA EXPLODIDA DA ESTACA ===================== */
@@ -1503,7 +1460,7 @@ const VX = {
       if (t.medida==="cota") qtd = `${metros ? fmt(metros) : ini ? "–" : "0"} / ${fmt(proj)} m` + ((ok && metros) || ating!=null ? ` · pé EL. ${fmt(ok ? base : ating)}` : "");
       if (t.medida==="volume") qtd = `${vol ? fmt(vol) : ini ? "–" : "0"} / ${fmt(e.vol_total)} m³`;
       const arm = forma==="gaiola" || forma==="espiral" ? armacaoDe(e, s) : null;
-      if (arm) qtd = `${arm.n} tramos (${arm.t.map(m=>fmt(m)).join(" + ")} m)` + (!ok && arm.estado !== "inst" ? ` · ${arm.np}/${arm.n} montados` : "");
+      if (arm) qtd = `${arm.n} tramos (${arm.t.map(m=>fmt(m)).join(" + ")} m)` + (!ok && arm.estado !== "inst" ? ` · ${arm.np}/${arm.n} montados · ${arm.ne}/${arm.n} esperas` : "");
       return {t, topo, base, k, forma, ok, ini, fim, ating, qtd, equip, sit, arm};
     });
   },

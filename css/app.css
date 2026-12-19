@@ -415,3 +415,6 @@ body:not([data-vearm="1"]) .ve-arm{display:none !important}
 .faixaVerComo{position:sticky;top:0;z-index:50;background:#6b4fbb;color:#fff;font-size:13px;padding:6px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
 .faixaVerComo .btn{background:#fff;color:#3d2a7a;border-color:#fff}
 .dlgConta .verComo{margin-top:12px}
+.tramo .tb{font:inherit;font-size:11px;padding:2px 6px;margin-left:4px;border-radius:10px;border:1px solid var(--borda,#ccc);background:transparent;color:inherit;cursor:pointer}
+.tramo .tb.ok{background:#2a9df4;border-color:#2a9df4;color:#fff}
+.tramo .tb small{opacity:.85}
