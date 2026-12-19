@@ -51,6 +51,12 @@ export function montar(ses, { comV = (u) => u } = {}) {
   const el = document.getElementById("conta");
   if (!el) return;
   document.body.insertAdjacentHTML("beforeend", HTML);
+  // administrador vendo como outro perfil: faixa no topo para lembrar e voltar
+  const verComo = (v) => { try { v ? sessionStorage.setItem("estacas.verComo", v) : sessionStorage.removeItem("estacas.verComo"); } catch (e) {} location.reload(); };
+  if (ses.verComo) {
+    document.body.insertAdjacentHTML("afterbegin", `<div class="faixaVerComo">Você está vendo o app como <b>${esc(ses.verComo === "publico" ? "público (sem login)" : NOME_PAPEL[ses.verComo])}</b> <button type="button" class="btn sec sm" id="btnVoltarAdmin">Voltar a administrador</button></div>`);
+    document.getElementById("btnVoltarAdmin").onclick = () => verComo(null);
+  }
   const dlg = document.getElementById("dlgConta"), f = document.getElementById("fConta"), res = document.getElementById("contaRes");
   const btnOk = document.getElementById("btnContaOk"), gBotao = document.getElementById("gBotao"), elsNome = f.querySelectorAll('[data-c="nome"]');
   const elPed = document.getElementById("contaPedido");
@@ -81,7 +87,12 @@ export function montar(ses, { comV = (u) => u } = {}) {
   function abrirPerfil() {
     document.getElementById("contaTit").textContent = "Sua conta";
     document.getElementById("contaSub").innerHTML = `${esc(ses.email)}<br>Acesso atual: <b>${esc(ses.papel ? PAPEL_LONGO[ses.papel] : "só o Painel")}</b>`
-      + (ses.papel === "admin" ? `<br><a href="${URL_ACESSOS}" target="_blank" rel="noopener">Gerenciar acessos (Controle de Dragagem › Acessos)</a>` : "");
+      + (ses.papel === "admin" ? `<br><a href="${URL_ACESSOS}" target="_blank" rel="noopener">Gerenciar acessos (Controle de Dragagem › Acessos)</a>` : "")
+      + (ses.papel === "admin" || ses.papelReal === "admin" ? `<label class="verComo">Ver o app como
+        <select id="selVerComo">${[["", "Administrador (você)"], ["editor", "Editor"], ["gerente", "Gerente"], ["cronograma", "Vê o cronograma"], ["producao", "Produção"], ["publico", "Público (sem login)"]]
+          .map(([v, n]) => `<option value="${v}"${(ses.verComo || "") === v ? " selected" : ""}>${n}</option>`).join("")}</select>
+        <span class="sub">Só nesta aba; nada muda nos acessos.</span></label>` : "");
+    document.getElementById("selVerComo")?.addEventListener("change", (ev) => verComo(ev.target.value));
     mostrarNome(!!ses.papel); gBotao.hidden = true; res.textContent = "";
     f.elements.nome.value = ses.nome || ses.nomeGoogle || "";
     desenharPedido();
@@ -91,6 +102,7 @@ export function montar(ses, { comV = (u) => u } = {}) {
   /* ---------- pedido de acesso ---------- */
   const fDt = (t) => (t && typeof t.toDate === "function" ? t.toDate().toLocaleDateString("pt-BR") : "");
   function desenharPedido() {
+    if (ses.papelReal) { elPed.hidden = true; return; }   // administrador vendo como outro perfil: sem pedido de acesso
     const acima = ORDEM.slice(ORDEM.indexOf(ses.papel || null) + 1).filter((k) => k !== "gerente" && k !== "producao");   // gerente: só o administrador dá   // só acessos maiores que o atual
     const p = ses.pedido;
     if (!acima.length && p?.status !== "pendente") { elPed.hidden = true; return; }

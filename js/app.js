@@ -833,7 +833,7 @@ function renderMapa(sel, info){
   const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concluída":"#2e8b57","Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
   const raio = {RAIZ:0.45, "1016":0.95, "1219":1.1};
-  const modoArm = PRODUCAO && $("#mapa-modo").value === "arm", corArm = ARM_COR();
+  const modoArm = VE_ARM && $("#mapa-modo").value === "arm", corArm = ARM_COR();
   for (const e of es){
     const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s), ar = modoArm ? armacaoDe(e, s) : null;
     o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)${ar ? ` · armação: ${ARM_NOME[ar.estado]} (${ar.np}/${ar.n} tramos)` : ""}</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${ar ? corArm[ar.estado] : corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
@@ -1098,13 +1098,13 @@ function renderLanc(){
 ["#l-de","#l-ate","#l-busca"].forEach(s=>$(s).addEventListener("input", renderLanc));
 document.addEventListener("click", ev=>{
   const ed = ev.target.closest("[data-edit]"), dl = ev.target.closest("[data-del]");
-  if (ed){ const a = S.apontamentos.find(x=>x.id===ed.dataset.edit); if(a) abrirEstaca(a.estacaId, a); }
+  if (ed){ const a = S.apontamentos.find(x=>x.id===ed.dataset.edit); if(a) abrirFicha(a.estacaId, a); }
   if (dl){
     const a = S.apontamentos.find(x=>x.id===dl.dataset.del); if(!a) return;
     const e = estacaPorId(a.estacaId);
     if (confirm(`Excluir o apontamento de ${e?e.estaca:""} – ${nomeEtapa(a.etapa)} em ${fmtData(a.data)}?`)){
       S.apontamentos = S.apontamentos.filter(x=>x.id!==a.id); salvar(); render();
-      if ($("#dlg").open && e) abrirEstaca(e.id); toast("Apontamento excluído");
+      if ($("#dlg").open && e) abrirFicha(e.id); toast("Apontamento excluído");
     }
   }
 });
@@ -1216,8 +1216,10 @@ $("#sem-hoje").onclick = () => { SEMANA = segundaDe(hoje()); renderSemana(); con
 $("#sem-det").addEventListener("click", ev=>{ const c = ev.target.closest("[data-id]"); if (c) abrirEstaca(c.dataset.id); });
 
 /* ===================== DETALHE / FORMULÁRIO ===================== */
-function abrirEstaca(id, editar){
-  if (!VE_CRON){ VX.abrir(id); return; }   // sem login: vista explodida (só leitura)
+// clique numa estaca (planta, listas, 3D): vista explodida para todos; a ficha de apontamentos abre pelo botão dela
+function abrirEstaca(id){ VX.abrir(id); }
+function abrirFicha(id, editar){
+  if (!VE_CRON){ VX.abrir(id); return; }   // sem acesso: só a vista explodida
   C = calcular();
   const e = estacaPorId(id); if(!e) return;
   const s = C.statusEst[id];
@@ -1308,15 +1310,15 @@ function abrirEstaca(id, editar){
     const f = new FormData(fInt), data = f.get("data"); if (!data) return alert("Informe a data da ocorrência.");
     S.interferencias ||= {};
     S.interferencias[id] = [...(S.interferencias[id] || []), {id: uid(), data, obs: f.get("obs").trim(), criadoEm: new Date().toISOString()}];
-    salvar(); render(); abrirEstaca(id); toast("Interferência registrada: estaca em pausa");
+    salvar(); render(); abrirFicha(id); toast("Interferência registrada: estaca em pausa");
   };
   if ($("#int-rem")) $("#int-rem").onclick = () => {
     if (!confirm("Remover esta interferência? Use só se ela foi lançada por engano.")) return;
     const resto = (S.interferencias[id] || []).filter(i=>i.id!==s.intAtiva.id);
     if (resto.length) S.interferencias[id] = resto; else delete S.interferencias[id];
-    salvar(); render(); abrirEstaca(id); toast("Interferência removida");
+    salvar(); render(); abrirFicha(id); toast("Interferência removida");
   };
-  if (editar) $("#frm-cancel").onclick = () => abrirEstaca(id);
+  if (editar) $("#frm-cancel").onclick = () => abrirFicha(id);
   frm.onsubmit = ev => {
     ev.preventDefault();
     const f = new FormData(frm), et = ets.find(t=>t.id===f.get("etapa"));
@@ -1336,7 +1338,7 @@ function abrirEstaca(id, editar){
         && !confirm("Ao desmarcar a conclusão, os apontamentos posteriores desta etapa voltam a ser contabilizados. Continuar?")) return;
     if (et.medida==="cota" && reg.cota!=null && reg.cota > (e.cota_arrasamento_m ?? 99)) { if(!confirm("A cota atingida está acima da cota de arrasamento. Confirmar mesmo assim?")) return; }
     if (editar) S.apontamentos[S.apontamentos.findIndex(x=>x.id===editar.id)] = reg; else S.apontamentos.push(reg);
-    salvar(); render(); abrirEstaca(id); toast(editar ? "Apontamento atualizado" : s.intAtiva && reg.data >= s.intAtiva.data ? "Apontamento lançado · interferência encerrada" : "Apontamento lançado");
+    salvar(); render(); abrirFicha(id); toast(editar ? "Apontamento atualizado" : s.intAtiva && reg.data >= s.intAtiva.data ? "Apontamento lançado · interferência encerrada" : "Apontamento lançado");
   };
   if (!$("#dlg").open) $("#dlg").showModal();
 }
@@ -1348,6 +1350,9 @@ $("#dlg-x").onclick = () => $("#dlg").close();
 // por grupo e tramo; o app distribui o que foi montado pelas estacas na ordem de execução.
 // Só quem tem o papel "produção" ou edita vê e lança (por enquanto).
 const PRODUCAO = EDITOR || document.body.dataset.producao === "1";
+// quem vê a planta pintada pela armação e o resumo do Painel: produção, editores e gerentes
+const VE_ARM = PRODUCAO || window.SESSAO?.papel === "gerente";
+if (VE_ARM) document.body.dataset.vearm = "1";
 // tramos de projeto (m, de cima para baixo) lidos dos desenhos de armação; as demais estacas são estimadas
 const TRAMOS_PROJ = [
   {seg:"01A", tipo:"RAIZ", blocos:["B1","B2","B3","B4","B5"], t:[12, 12, 9], doc:"DWG-00014-A2", nome:"Raiz, blocos B1 a B5"},
@@ -1424,26 +1429,40 @@ function renderArm(){
   const regs = Object.entries(S.armacao || {}).map(([id, r])=>({id, ...r})).filter(r=>gs.some(g=>g.g===r.grupo)).sort((a, b)=>(b.data + b.criadoEm).localeCompare(a.data + a.criadoEm));
   $("#t-arm-lanc").innerHTML = `<thead><tr><th>Data</th><th>Grupo</th><th>Tramo</th><th>Quantidade</th><th></th></tr></thead><tbody>${regs.slice(0, 200).map(r=>{ const g = A.grupos.get(r.grupo);
     return `<tr><td>${fmtData(r.data)}</td><td>${esc(g?.nome || r.grupo)}</td><td>T${r.tramo}${g ? ` · ${g.faixa[r.tramo-1]} m` : ""}</td><td>${r.qtd}</td>
-      <td><button type="button" class="btn sec sm" data-del="${esc(r.id)}">Excluir</button></td></tr>`; }).join("") || '<tr><td colspan="5" class="muted">Nenhum lançamento ainda.</td></tr>'}</tbody>`;
+      <td style="white-space:nowrap"><button type="button" class="btn sec sm" data-ed="${esc(r.id)}">Editar</button> <button type="button" class="btn sec sm" data-del="${esc(r.id)}">Excluir</button></td></tr>`; }).join("") || '<tr><td colspan="5" class="muted">Nenhum lançamento ainda.</td></tr>'}</tbody>`;
 }
 ["#a-seg","#a-tipo","#am-grupo"].forEach(s=>$(s).addEventListener("change", renderArm));
 $("#am-data").value = hoje();
+let armEditando = null;   // id do lançamento de montagem em edição (o formulário de cima passa a salvar nele)
+function modoEdicaoArm(id){
+  armEditando = id; const f = $("#am-form"), r = id && S.armacao[id];
+  $("#am-salvar").textContent = r ? "Salvar alterações" : "Lançar tramos montados";
+  $("#am-cancelar").style.display = r ? "" : "none";
+  if (r){ $("#a-seg").value = ""; $("#a-tipo").value = ""; f.grupo.value = r.grupo; renderArm(); f.tramo.value = String(r.tramo); f.qtd.value = r.qtd; f.data.value = r.data;
+    f.scrollIntoView({block: "nearest", behavior: "smooth"}); }
+  else { f.qtd.value = ""; f.data.value = hoje(); }
+}
+$("#am-cancelar").onclick = () => modoEdicaoArm(null);
 $("#am-form").addEventListener("submit", ev=>{
   ev.preventDefault();
   const f = ev.target, qtd = Math.round(Number(f.qtd.value));
   if (!f.grupo.value || !(qtd > 0)) return;
-  const id = "arm" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  S.armacao[id] = {grupo: f.grupo.value, tramo: Number(f.tramo.value), qtd, data: f.data.value || hoje(), criadoEm: new Date().toISOString()};
-  f.qtd.value = ""; salvar(); render(); toast(`${qtd} tramo${qtd > 1 ? "s" : ""} lançado${qtd > 1 ? "s" : ""}`);
+  const ant = armEditando && S.armacao[armEditando];
+  const id = ant ? armEditando : "arm" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  S.armacao[id] = {grupo: f.grupo.value, tramo: Number(f.tramo.value), qtd, data: f.data.value || hoje(), criadoEm: ant?.criadoEm || new Date().toISOString(), ...(ant ? {alteradoEm: new Date().toISOString()} : {})};
+  modoEdicaoArm(null); salvar(); render();
+  toast(ant ? "Lançamento atualizado" : `${qtd} tramo${qtd > 1 ? "s" : ""} lançado${qtd > 1 ? "s" : ""}`);
 });
 $("#t-arm-lanc").addEventListener("click", ev=>{
+  const e = ev.target.closest("[data-ed]"); if (e){ modoEdicaoArm(e.dataset.ed); return; }
   const b = ev.target.closest("[data-del]"); if (!b || !confirm("Excluir este lançamento de tramos montados?")) return;
+  if (armEditando === b.dataset.del) modoEdicaoArm(null);
   delete S.armacao[b.dataset.del]; salvar(); render();
 });
 $("#arm-resumo").addEventListener("click", ev=>{ const c = ev.target.closest(".chip[data-id]"); if (c) abrirEstaca(c.dataset.id); });
 // resumo no Painel (mesmo recorte da planta)
 function renderArmResumo(ids){
-  if (!PRODUCAO) return;
+  if (!VE_ARM) return;
   const l = S.estacas.filter(e=>ids.has(e.id)).map(e=>({e, a: armacaoDe(e)})), c = k => l.filter(x=>x.a.estado===k).length;
   const prontas = l.filter(x=>x.a.estado==="pronta"), cor = ARM_COR();
   $("#arm-resumo").innerHTML = `<div class="arm-kp">${["pronta","parcial","nada","inst"].map(k=>`<span><i class="lg" style="background:${cor[k]}"></i>${ARM_NOME[k]}: <b>${c(k)}</b></span>`).join("")}</div>
@@ -1484,7 +1503,7 @@ const VX = {
       if (t.medida==="cota") qtd = `${metros ? fmt(metros) : ini ? "–" : "0"} / ${fmt(proj)} m` + ((ok && metros) || ating!=null ? ` · pé EL. ${fmt(ok ? base : ating)}` : "");
       if (t.medida==="volume") qtd = `${vol ? fmt(vol) : ini ? "–" : "0"} / ${fmt(e.vol_total)} m³`;
       const arm = forma==="gaiola" || forma==="espiral" ? armacaoDe(e, s) : null;
-      if (arm) qtd = `${arm.n} tramos (${arm.t.map(m=>fmt(m)).join(" + ")} m)` + (PRODUCAO && !ok ? ` · ${arm.np}/${arm.n} montados` : "");
+      if (arm) qtd = `${arm.n} tramos (${arm.t.map(m=>fmt(m)).join(" + ")} m)` + (!ok && arm.estado !== "inst" ? ` · ${arm.np}/${arm.n} montados` : "");
       return {t, topo, base, k, forma, ok, ini, fim, ating, qtd, equip, sit, arm};
     });
   },
@@ -1515,7 +1534,7 @@ const VX = {
       <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc(e.documento || "")}</div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
-    if (VE_CRON) $("#vx-ficha").onclick = () => abrirEstaca(id);
+    if (VE_CRON) $("#vx-ficha").onclick = () => abrirFicha(id);
     this.montar(e, pecas);
   },
   iniciar(){
@@ -1582,7 +1601,7 @@ const VX = {
         const fx = (p.topo - p.base)/(p.arm.t.reduce((s, m)=>s + m, 0) + L/45*(p.arm.t.length - 1));   // cabe na altura da peça
         let topo = p.topo;
         p.arm.t.forEach((m0, j)=>{ const m = m0*fx, base = topo - m;
-          desenha(topo, base, p.ok ? COR.ok : PRODUCAO && p.arm.prontos[j] ? 0x2a9df4 : COR.todo, p.ok || (PRODUCAO && p.arm.prontos[j]) ? 1 : 0.22);
+          desenha(topo, base, p.ok ? COR.ok : p.arm.prontos[j] ? 0x2a9df4 : COR.todo, p.ok || p.arm.prontos[j] ? 1 : 0.22);
           topo = base - L/45; });   // vista explodida: tramos separados por um vão (na obra se sobrepõem no traspasse)
       } else if (p.ok) desenha(p.topo, p.base, COR.ok, 1);
       else {

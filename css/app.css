@@ -411,3 +411,7 @@ header .logo .ll{stroke:var(--brand-ink)}
 .arm-kp .lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 #mapa-modo{font-size:12px;padding:2px 4px}
 body:not([data-modo="edicao"]):not([data-producao="1"]) .so-prod{display:none !important}
+body:not([data-vearm="1"]) .ve-arm{display:none !important}
+.faixaVerComo{position:sticky;top:0;z-index:50;background:#6b4fbb;color:#fff;font-size:13px;padding:6px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
+.faixaVerComo .btn{background:#fff;color:#3d2a7a;border-color:#fff}
+.dlgConta .verComo{margin-top:12px}

@@ -35,8 +35,13 @@ const erroNaTela = (msg) => {
   el.firstChild.textContent = msg;
 };
 
+// administrador vendo o app como outro perfil (só nesta aba do navegador): o modo, o que é lido e o que pode
+// ser gravado seguem o perfil escolhido; "publico" = como quem não entrou
+const VER_COMO = ["editor", "gerente", "cronograma", "producao", "publico"];
 async function iniciar() {
-  const ses = await lerSessao();
+  let ses = await lerSessao();
+  let verComo = null; try { verComo = sessionStorage.getItem("estacas.verComo"); } catch (e) {}
+  if (ses.papel === "admin" && VER_COMO.includes(verComo)) ses = { ...ses, papelReal: "admin", verComo, papel: verComo === "publico" ? null : verComo };
   const edicao = ses.papel === "admin" || ses.papel === "editor", verCron = edicao || ses.papel === "cronograma" || ses.papel === "gerente";
   document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : "leitura";
   // produção: vê como o público e grava só a produção de campo (tramos de armação)
