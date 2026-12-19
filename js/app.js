@@ -1213,7 +1213,7 @@ $("#sem-det").addEventListener("click", ev=>{ const c = ev.target.closest("[data
 
 /* ===================== DETALHE / FORMULÁRIO ===================== */
 function abrirEstaca(id, editar){
-  if (!VE_CRON){ toast("A ficha da estaca é para quem tem acesso — entre com a sua conta."); return; }
+  if (!VE_CRON){ VX.abrir(id); return; }   // sem login: vista explodida (só leitura)
   C = calcular();
   const e = estacaPorId(id); if(!e) return;
   const s = C.statusEst[id];
@@ -1238,6 +1238,7 @@ function abrirEstaca(id, editar){
   const sp = (l,v) => `<div><span>${l}</span>${v}</div>`;
   const semForm = !EDITOR || (!editar && !livres.length);
   $("#dlg-b").innerHTML = `
+    <div style="text-align:right;margin:-4px 0 8px"><button type="button" class="btn sec sm" id="ficha-vx">Vista explodida 3D</button></div>
     <div class="specs">
       ${sp("Coordenadas E / S", `${fmt(e.coord_E,2)} / ${fmt(e.coord_S,2)}`)}
       ${sp("Cota de arrasamento", `EL. ${fmt(e.cota_arrasamento_m)} m`)}
@@ -1286,6 +1287,7 @@ function abrirEstaca(id, editar){
       <div class="actions">${editar?'<button type="button" class="btn sec" id="frm-cancel">Cancelar edição</button>':""}<button class="btn" type="submit">${editar?"Salvar alterações":"Lançar apontamento"}</button></div>
     </form>
     <datalist id="dl-equipe">${[...new Set(S.apontamentos.map(x=>x.equipe).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join("")}</datalist>`;
+  $("#ficha-vx").onclick = () => VX.abrir(id);
   const frm = $("#frm");
   const ajusta = () => {
     const et = ets.find(t=>t.id===frm.etapa.value);
@@ -1335,6 +1337,144 @@ function abrirEstaca(id, editar){
   if (!$("#dlg").open) $("#dlg").showModal();
 }
 $("#dlg-x").onclick = () => $("#dlg").close();
+
+/* ===================== VISTA EXPLODIDA DA ESTACA ===================== */
+// Público (sem login) e logados: a estaca em 3D separada nas peças de cada etapa, com datas e quantidades.
+// Mostra só dados de execução; observações, horários e equipe ficam de fora.
+const CURTO = {R1:"Camisa Ø410", R2:"Pino Ø350", R3:"Armação", R4:"Argamassa", M1:"Camisa", MC:"Contraventamento",
+  M2:"Escavação", M3:"Pino em rocha", M4:"Armação", M5:"Concreto", MA:"Arrasamento"};
+const VX = {
+  r: null, aberto: false, t: 1, alvo: 1,
+  pecasDe(e, s, aps){
+    const ets = etapasDe(e), valid = aps.filter(a=>!C.res[a.id]?.invalido);
+    const ultCota = id => { const l = valid.filter(a=>a.etapa===id && a.cota!=null); return l.length ? l[l.length-1].cota : null; };
+    const arr = e.cota_arrasamento_m, peC = s.cotaCamisa ?? e.cota_pe_camisa_m, peP = s.cotaPino ?? e.cota_pe_pino_m;
+    const dC = e.diametro_mm/1000, dP = (DIAM_PINO[e.diametro_mm] || e.diametro_mm*0.85)/1000;
+    // extensão de projeto de cada peça (cotas reais quando já medidas) e diâmetro relativo à camisa
+    const ext = {R1:[arr, peC, 1, "tubo"], R2:[peC, peP, dP/dC], R3:[arr, peP, 0.62, "gaiola"], R4:[arr, peP, 0.8],
+      M1:[arr, peC, 1, "tubo"], MC:[arr, arr-1.2, 1.25, "anel"], M2:[arr, peC, 0.93, "solo"], M3:[peC, peP, dP/dC],
+      M4:[arr, peP, 0.7, "gaiola"], M5:[arr, peP, 0.86], MA:[arr+0.15, arr-0.25, 1.05, "anel"]};
+    return ets.map(t=>{
+      const [topo, base, k, forma] = ext[t.id];
+      const ok = s.concl.has(t.id), ini = s.iniciadas.has(t.id);
+      const ap = valid.filter(a=>a.etapa===t.id);
+      const fim = ok ? ap.filter(a=>a.concluida).map(a=>a.data).sort().pop() : null;
+      // até onde chegou: etapa por cota em andamento mostra só o trecho já executado
+      const ating = t.medida==="cota" && !ok ? ultCota(t.id) : null;
+      const metros = ap.reduce((m, a)=>m + (C.res[a.id]?.metros || 0), 0);
+      const vol = ap.reduce((v, a)=>v + (a.volume || 0), 0);
+      const equip = [...new Set(ap.map(a=>S.equipamentos[a.equipamentoId]?.nome || a.equipamento).filter(Boolean))];
+      const sit = ok ? "ok" : ini ? (s.status==="Interferência" ? "bad" : "run") : "todo";
+      let qtd = "–";
+      const proj = t.ref==="arrasamento" ? e.cota_arrasamento_m - e.cota_pe_camisa_m : e.cota_pe_camisa_m - e.cota_pe_pino_m;
+      if (t.medida==="cota") qtd = `${metros ? fmt(metros) : ini ? "–" : "0"} / ${fmt(proj)} m` + ((ok && metros) || ating!=null ? ` · pé EL. ${fmt(ok ? base : ating)}` : "");
+      if (t.medida==="volume") qtd = `${vol ? fmt(vol) : ini ? "–" : "0"} / ${fmt(e.vol_total)} m³`;
+      return {t, topo, base, k, forma, ok, ini, fim, ating, qtd, equip, sit};
+    });
+  },
+  abrir(id){
+    C = calcular();
+    const e = estacaPorId(id); if (!e) return;
+    const s = C.statusEst[id];
+    const aps = S.apontamentos.filter(a=>a.estacaId===id).sort((x,y)=>(x.data+(x.hi||"")).localeCompare(y.data+(y.hi||"")));
+    const pecas = this.pecasDe(e, s, aps);
+    const SIT = {ok:"Concluída", run:"Em andamento", bad:"Parada (interferência)", todo:"Não iniciada"};
+    const b = e.tipo==="RAIZ" && s.bloco ? C.blocos[s.bloco] : null;
+    const pillS = `<span class="pill ${s.status==="Concluída"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"todo"}">${s.status}</span>`;
+    $("#dlg-t").innerHTML = `${esc(e.estaca)} <span class="muted" style="font-weight:400">· ${tipoNome(e)} · Segmento ${esc(nomeSegmento(e.segmento))} · ${esc(e.bloco_eixo)}</span>`;
+    $("#dlg-b").innerHTML = `
+      <div class="vx-topo">${pillS}
+        <span>Início <b>${s.dataIni ? fmtData(s.dataIni) : "–"}</b></span>
+        <span>Término <b>${s.dataFim ? fmtData(s.dataFim) : "–"}</b></span>
+        ${s.curaFim ? `<span>Cura ${s.curado ? "concluída em" : "até"} <b>${fmtData(s.curaFim)}</b></span>` : ""}
+        ${s.intAtiva ? `<span class="neg">Interferência desde <b>${fmtData(s.intAtiva.data)}</b></span>` : ""}
+        ${b ? `<span>Bloco ${esc(b.nome)}: <b>${esc(b.status)}</b></span>` : ""}
+        <span class="vx-acoes"><button type="button" class="btn sec sm" id="vx-exp">Montar</button>${VE_CRON ? `<button type="button" class="btn sm" id="vx-ficha">Abrir ficha</button>` : ""}</span></div>
+      <div class="vx-wrap" id="vx-wrap"><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
+      <div class="muted" style="font-size:11px;margin:4px 0 10px">Arraste para girar · role ou use dois dedos para aproximar · diâmetros ampliados para leitura; comprimentos e cotas reais.</div>
+      <div style="overflow:auto"><table class="vx-tab"><thead><tr><th>Etapa</th><th>Situação</th><th>Executado / projeto</th><th>Equipamento</th></tr></thead><tbody>
+      ${pecas.map(p=>`<tr><td><span class="vx-dot ${p.sit}"></span><b>${p.t.id}</b> ${esc(p.t.nome)}</td>
+        <td>${p.ok ? "Concluída em " + fmtData(p.fim) : SIT[p.sit]}</td><td>${p.qtd}</td><td>${esc(p.equip.join(", ") || "–")}</td></tr>`).join("")}
+      </tbody></table></div>
+      <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc(e.documento || "")}</div>`;
+    if (!$("#dlg").open) $("#dlg").showModal();
+    $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
+    if (VE_CRON) $("#vx-ficha").onclick = () => abrirEstaca(id);
+    this.montar(e, pecas);
+  },
+  iniciar(){
+    if (this.r !== null) return !!this.r;
+    if (typeof THREE === "undefined" || !THREE.OrbitControls){ this.r = false; return false; }
+    const r = this.r = new THREE.WebGLRenderer({antialias:true, alpha:true});
+    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.sc = new THREE.Scene();
+    this.sc.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.9));
+    const dl = new THREE.DirectionalLight(0xffffff, 0.55); dl.position.set(30, 40, 50); this.sc.add(dl);
+    this.cam = new THREE.PerspectiveCamera(35, 1, 0.1, 2000);
+    this.ctl = new THREE.OrbitControls(this.cam, r.domElement);
+    this.ctl.enableDamping = true; this.ctl.dampingFactor = 0.12; this.ctl.screenSpacePanning = true;
+    this.g = new THREE.Group(); this.sc.add(this.g);
+    new ResizeObserver(()=>this.tamanho()).observe(r.domElement);
+    const loop = () => {
+      requestAnimationFrame(loop);
+      if (!$("#dlg").open || !r.domElement.isConnected) return;
+      this.t += (this.alvo - this.t) * 0.12;
+      for (const m of this.g.children) m.position.x = m.userData.x * this.t;
+      this.ctl.update(); r.render(this.sc, this.cam); this.etiquetas();
+    };
+    loop();
+    return true;
+  },
+  tamanho(){
+    const c = this.r && this.r.domElement.parentElement; if (!c) return;
+    const w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
+    this.r.setSize(w, h, false); this.cam.aspect = w/h; this.cam.updateProjectionMatrix();
+  },
+  montar(e, pecas){
+    if (!this.iniciar()){ $("#vx-msg").style.display = "flex"; return; }
+    const wrap = $("#vx-wrap"); wrap.appendChild(this.r.domElement);
+    while (this.g.children.length){ const m = this.g.children.pop(); m.geometry.dispose(); m.material.dispose(); }
+    const COR = {ok:0x2e8b57, run:0xe0a100, bad:0xd93025, todo:0x9aa6b2};
+    const L = Math.max(...pecas.map(p=>p.topo)) - Math.min(...pecas.map(p=>p.base));
+    const R = L/22, gap = R*4.6;   // raio de desenho da camisa (diâmetro ampliado) e espaço entre as peças separadas
+    const topoMax = Math.max(...pecas.map(p=>p.topo)), y0 = topoMax - L/2;
+    this.tags = [];
+    pecas.forEach((p, i)=>{
+      const x = (i - (pecas.length-1)/2) * gap;
+      const add = (topo, base, cor, opac) => {
+        if (!(topo > base)) return;
+        const r = R*p.k, h = topo - base, cheio = !p.forma || p.forma==="solo" || p.forma==="anel";
+        const geo = p.forma==="gaiola" ? new THREE.CylinderGeometry(r, r, h, 8, Math.max(2, Math.round(h/1.5)), true)
+          : new THREE.CylinderGeometry(r, r, h, 28, 1, !cheio);
+        const mat = p.forma==="gaiola" ? new THREE.MeshBasicMaterial({color: cor, wireframe: true, transparent: opac<1, opacity: opac})
+          : new THREE.MeshLambertMaterial({color: cor, transparent: opac<1, opacity: opac, depthWrite: opac>=1, side: p.forma==="tubo" ? THREE.DoubleSide : THREE.FrontSide});
+        const m = new THREE.Mesh(geo, mat); m.position.y = (topo+base)/2 - y0; m.userData.x = x; this.g.add(m);
+      };
+      if (p.ok) add(p.topo, p.base, COR.ok, 1);
+      else {
+        add(p.topo, p.base, COR.todo, 0.22);                                   // projeto, em fantasma
+        if (p.ini) add(p.topo, p.ating ?? (p.t.medida==="cota" ? p.topo - 0.4 : p.base), COR[p.sit], 1);
+      }
+      const el = document.createElement("div"); el.className = "vx-tag " + p.sit; el.innerHTML = `${p.t.id}<span> ${CURTO[p.t.id] || ""}</span>`;
+      // etiquetas alternadas em duas alturas para não encavalar
+      wrap.appendChild(el); this.tags.push({el, x, y: p.topo - y0 + R*(i%2 ? 3.2 : 0.8)});
+    });
+    this.t = 0; this.alvo = 1; $("#vx-exp").textContent = "Montar";
+    // câmera de frente, um pouco acima, enquadrando as peças separadas
+    this.tamanho();
+    const larg = pecas.length * gap, tg = Math.tan(this.cam.fov*Math.PI/360);
+    const dist = Math.max(L*1.45, larg*1.15/this.cam.aspect) / (2*tg) + R*2;
+    this.ctl.target.set(0, R*1.2, 0); this.cam.position.set(dist*0.22, L*0.1, dist); this.ctl.update();
+  },
+  etiquetas(){
+    const c = this.r.domElement, w = c.clientWidth, h = c.clientHeight, v = new THREE.Vector3();
+    for (const tg of this.tags || []){
+      v.set(tg.x * this.t, tg.y, 0).project(this.cam);
+      tg.el.style.transform = `translate(${(v.x+1)/2*w}px, ${(1-v.y)/2*h}px) translate(-50%, -100%)`;
+      tg.el.style.opacity = this.t > 0.6 ? 1 : 0;
+    }
+  }
+};
 
 /* ===================== VISUALIZAÇÃO 3D ===================== */
 const V3D = {
