@@ -402,3 +402,12 @@ header .logo .ll{stroke:var(--brand-ink)}
 .vx-dot.ok{background:var(--ok)}.vx-dot.run{background:var(--run)}.vx-dot.bad{background:var(--bad)}
 .vx-tab td,.vx-tab th{font-size:12px}
 @media (max-width:640px){.vx-tag{font-size:10px;padding:1px 4px}.vx-tag span{display:none}.vx-wrap{height:48vh}.vx-acoes{margin-left:0}}
+/* ---------- armação (tramos) ---------- */
+.tramos{display:flex;flex-wrap:wrap;gap:6px}
+.tramo{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:3px 7px;font-size:12px;white-space:nowrap}
+.tramo.ok{border-color:#2a9df4;background:rgba(42,157,244,.1)}
+.tramo input[type=date]{font-size:12px;padding:1px 4px}
+.arm-kp{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px}
+.arm-kp .lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
+#mapa-modo{font-size:12px;padding:2px 4px}
+body:not([data-modo="edicao"]):not([data-producao="1"]) .so-prod{display:none !important}

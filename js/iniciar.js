@@ -39,6 +39,9 @@ async function iniciar() {
   const ses = await lerSessao();
   const edicao = ses.papel === "admin" || ses.papel === "editor", verCron = edicao || ses.papel === "cronograma" || ses.papel === "gerente";
   document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : "leitura";
+  // produção: vê como o público e grava só a produção de campo (tramos de armação)
+  const producao = ses.papel === "producao";
+  if (producao) document.body.dataset.producao = "1";
   window.SESSAO = ses;
 
   aviso("Carregando dados do Firebase…");
@@ -47,7 +50,7 @@ async function iniciar() {
   const dados = await E.vigiar({ cronograma: verCron }, (parte, d) => aoMudar?.(parte, d));
   window.FB_DADOS = dados;
   window.FB = { E, edicao, verCron };
-  if (edicao) window.FB_SYNC = E.criarSync(dados.estado);
+  if (edicao || producao) window.FB_SYNC = E.criarSync(dados.estado, { soProducao: !edicao });
 
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/dados/fundo.js"));
@@ -57,7 +60,7 @@ async function iniciar() {
 
   // alguém gravou no banco: atualiza a tela sem recarregar
   aoMudar = (parte, d) => {
-    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], campo: ["blocos", "itensGrupo", "interferencias", "equipamentos", "campoEm"],
+    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], campo: ["blocos", "itensGrupo", "interferencias", "equipamentos", "armacao", "campoEm"],
       planos: ["plano", "planoAtaque"], cronograma: ["cronoExtrato"] }[parte];
     if (!mapa) return;                     // resumo do controle: só muda com o cronograma (recarregar)
     const novo = {};

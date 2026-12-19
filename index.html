@@ -26,13 +26,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.19d",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.19d",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.19d",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.19d"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.19f",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.19f",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.19f",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.19f"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.19d">
+<link rel="stylesheet" href="css/app.css?v=2026.12.19f">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -43,7 +43,7 @@
      Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.19d"></script>
+<script src="js/esqueleto.js?v=2026.12.19f"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -66,6 +66,7 @@
     <button data-tab="semana" class="so-cron">Programação semanal</button>
     <button data-tab="sim" class="so-cron">Simulação</button>
     <button data-tab="v3d" class="so-cron">3D</button>
+    <button data-tab="arm" class="so-prod">Armação</button>
     <button data-tab="estacas" class="so-cron">Estacas</button>
     <button data-tab="lanc" class="so-cron">Apontamentos</button>
     <button data-tab="dados" class="so-cron">Dados / Exportar</button>
@@ -83,10 +84,12 @@
         <div class="planta-ctl"><span class="muted dica"><span class="so-mouse">Roda ou pinça: zoom · arrastar: mover · botão direito + arrastar: girar</span><span class="so-toque">Pinça: zoom · arrastar: mover</span></span>
           <button class="btn sec sm" id="mapa-esq" title="Girar 90° no sentido anti-horário">⟲ 90°</button><span class="muted" id="mapa-rot" style="min-width:34px;text-align:center">0°</span><button class="btn sec sm" id="mapa-dir" title="Girar 90° no sentido horário">⟳ 90°</button><button class="btn sec sm" id="mapa-zero" title="Voltar à posição original">0°</button>
           <button class="btn sec sm" id="mapa-reset">Ver tudo</button>
-          <label class="muted" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="mapa-fundo" checked>Cais ao fundo</label></div></div>
+          <label class="muted" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="mapa-fundo" checked>Cais ao fundo</label>
+          <select id="mapa-modo" class="sm so-prod" title="O que as cores da planta mostram"><option value="">Cores: execução</option><option value="arm">Cores: armação</option></select></div></div>
       <div id="mapa-svg"></div>
       <div class="replay"><button class="btn sec sm" id="mapa-play">▶ Reproduzir</button><input type="range" id="mapa-slider" min="0" max="0" value="0"><span id="mapa-lbl" class="muted">Hoje</span></div>
     </div>
+    <div class="card so-prod" style="margin-top:12px"><h2>Armação das estacas (tramos montados)</h2><div id="arm-resumo"></div></div>
     <div class="grid three" style="margin-top:12px">
       <div class="card"><h2>Avanço por segmento</h2><div id="prog-seg"></div></div>
       <div class="card"><h2>Avanço por disciplina</h2><div id="prog-tipo"></div></div>
@@ -208,6 +211,26 @@
     </div>
   </section>
 
+  <!-- ARMAÇÃO -->
+  <section id="tab-arm" class="tab so-prod">
+    <div class="card">
+      <p class="muted" style="margin-top:0">A armação de cada estaca é montada em tramos (barras de até 12 m) e emendada na instalação. Dentro de um grupo os tramos são iguais, então a montagem é contada por grupo e tramo; o app distribui o que foi montado pelas estacas na ordem de execução (primeiro as já iniciadas). A instalação é a etapa R3/M4 dos apontamentos e consome um tramo de cada. Tramos lidos dos desenhos de armação; sem desenho, estimados pelo comprimento da estaca.</p>
+      <form id="am-form" class="form" style="margin-bottom:12px">
+        <label>Grupo<select name="grupo" id="am-grupo" required></select></label>
+        <label>Tramo<select name="tramo" id="am-tramo" required></select></label>
+        <label>Quantidade montada<input name="qtd" type="number" min="1" step="1" inputmode="numeric" required placeholder="ex.: 4"></label>
+        <label>Data<input name="data" type="date" id="am-data" required></label>
+        <div class="actions"><button class="btn" type="submit">Lançar tramos montados</button></div>
+      </form>
+      <div class="filters">
+        <select id="a-seg" class="sel-seg"></select>
+        <select id="a-tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Metálica Ø1016</option><option value="1219">Metálica Ø1219</option></select>
+      </div>
+      <div class="scroll"><table id="t-arm"></table></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h2>Lançamentos de montagem</h2><div class="scroll" style="max-height:45vh"><table id="t-arm-lanc"></table></div></div>
+  </section>
+
   <!-- APONTAMENTOS -->
   <section id="tab-lanc" class="tab">
     <div class="card">
@@ -300,6 +323,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.19d"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.19f"></script>
 </body>
 </html>

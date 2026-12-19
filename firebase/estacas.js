@@ -7,6 +7,8 @@
    controles/estacas/campo/blocos         { blocos: { "seg|B1": { ARR, FORMA, ARMCONC } } }             (público)
    controles/estacas/campo/itens          { itens: { atividadeId: { data } } }   provas de carga         (público)
    controles/estacas/campo/interferencias { interferencias: { estacaId: [{ id, data, obs, criadoEm }] } }  (público)
+   controles/estacas/campo/armacao        { armacao: { estacaId: { t1: data, t2: data, … } } }  tramos de armação prontos (público;
+                                          grava o papel "producao" além dos editores)
    controles/estacas/campo/equipamentos   { equipamentos: { id: { nome, tipo, ativo } } }  o apontamento guarda equipamentoId (público)
    controles/estacas/planos/raiz          { dados: JSON }   plano de ação das estacas raiz      (quem vê o cronograma)
    controles/estacas/planos/ataque        { dados: JSON }   plano de ataque das metálicas       (quem vê o cronograma)
@@ -90,11 +92,13 @@ function montar(p, cronograma) {
       interferencias: clone(campo.interferencias?.interferencias) || {},
       // equipamentos cadastrados: {id: {nome, tipo ("RAIZ" | "METALICA" | ""), ativo}}; o apontamento guarda equipamentoId
       equipamentos: clone(campo.equipamentos?.equipamentos) || {},
+      // tramos de armação prontos por estaca: {estacaId: {t1: "aaaa-mm-dd", …}}
+      armacao: clone(campo.armacao?.armacao) || {},
       plano: json(planos.raiz?.dados),
       planoAtaque: json(planos.ataque?.dados),
       cronoExtrato: json(cron.extrato?.dados),
       // última gravação das etapas de bloco e provas de carga (entra na "última atualização" do cabeçalho)
-      campoEm: Math.max(0, ...["blocos", "itens", "interferencias", "equipamentos"].map((k) => campo[k]?.atualizado_em?.toMillis?.() || 0)) || null,
+      campoEm: Math.max(0, ...["blocos", "itens", "interferencias", "equipamentos", "armacao"].map((k) => campo[k]?.atualizado_em?.toMillis?.() || 0)) || null,
     },
     // cronograma completo para quem pode; senão o resumo público (sem nomes nem tendência)
     crono: base || json(controle?.resumo),
@@ -109,7 +113,8 @@ function montar(p, cronograma) {
 
 /* ---------- gravação por diferença ---------- */
 /** Guarda o último estado gravado/recebido e, a cada salvar(S), grava no Firestore só o que mudou. */
-export function criarSync(estadoInicial) {
+// soProducao: papel "producao", que só pode gravar campo/armacao (o resto nem entra na conta das diferenças)
+export function criarSync(estadoInicial, { soProducao = false } = {}) {
   let base = clone(estadoInicial);
   let fila = Promise.resolve();
 
@@ -117,6 +122,20 @@ export function criarSync(estadoInicial) {
     const ops = [], docsTocados = new Set();
     const toca = (ref) => { const k = ref.path; if (!docsTocados.has(k)) { docsTocados.add(k); ops.push((b) => b.set(ref, {}, { merge: true })); } };
     const campo = (ref, ...caminho) => new FieldPath(...caminho);
+
+    // blocos das raiz e provas de carga: cada chave no seu campo
+    const porChave = (doc, nomeCampo, novo, velho) => {
+      const ref = refDoc(ID, "campo", doc);
+      let mudou = false;
+      for (const k of new Set([...Object.keys(novo || {}), ...Object.keys(velho || {})])) {
+        const n = novo?.[k], v = velho?.[k];
+        if (est(n) === est(v)) continue;
+        if (!mudou) { mudou = true; toca(ref); ops.push((b) => b.set(ref, { atualizado_em: serverTimestamp() }, { merge: true })); }
+        ops.push((b) => b.update(ref, campo(ref, nomeCampo, k), n === undefined ? deleteField() : clone(n)));
+      }
+    };
+    porChave("armacao", "armacao", S.armacao, base.armacao);
+    if (soProducao) return ops;
 
     // cadastro: um documento por segmento, regravado inteiro quando muda
     const porSeg = (lista) => { const m = new Map(); for (const e of lista || []) (m.get(e.segmento) || m.set(e.segmento, []).get(e.segmento)).push(e); return m; };
@@ -137,17 +156,6 @@ export function criarSync(estadoInicial) {
       ops.push((b) => b.update(ref, campo(ref, "itens", id), deleteField()));
     }
 
-    // blocos das raiz e provas de carga: cada chave no seu campo
-    const porChave = (doc, nomeCampo, novo, velho) => {
-      const ref = refDoc(ID, "campo", doc);
-      let mudou = false;
-      for (const k of new Set([...Object.keys(novo || {}), ...Object.keys(velho || {})])) {
-        const n = novo?.[k], v = velho?.[k];
-        if (est(n) === est(v)) continue;
-        if (!mudou) { mudou = true; toca(ref); ops.push((b) => b.set(ref, { atualizado_em: serverTimestamp() }, { merge: true })); }
-        ops.push((b) => b.update(ref, campo(ref, nomeCampo, k), n === undefined ? deleteField() : clone(n)));
-      }
-    };
     porChave("blocos", "blocos", S.blocos, base.blocos);
     porChave("itens", "itens", S.itensGrupo, base.itensGrupo);
     porChave("interferencias", "interferencias", S.interferencias, base.interferencias);
@@ -169,7 +177,7 @@ export function criarSync(estadoInicial) {
     const ops = operacoes(S);
     if (!ops.length) return 0;
     const alvo = clone({ estacas: S.estacas, apontamentos: S.apontamentos, blocos: S.blocos, itensGrupo: S.itensGrupo,
-      interferencias: S.interferencias, equipamentos: S.equipamentos,
+      interferencias: S.interferencias, equipamentos: S.equipamentos, armacao: S.armacao,
       plano: S.plano, planoAtaque: S.planoAtaque, cronoExtrato: S.cronoExtrato });
     // lotes de até 450 operações (limite do Firestore: 500); as "set merge" de criação vêm antes das "update"
     for (let i = 0; i < ops.length; i += 450) {
@@ -177,6 +185,8 @@ export function criarSync(estadoInicial) {
       ops.slice(i, i + 450).forEach((f) => f(b));
       await b.commit();
     }
+    // produção: só a armação passa a ser a referência (o resto não foi gravado)
+    if (soProducao) { base.armacao = alvo.armacao; return ops.length; }
     base = alvo;
     await atualizarControle(ID, { nome: "Controle de estacas", schema: 1 });
     return ops.length;

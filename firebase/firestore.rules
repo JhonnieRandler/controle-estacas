@@ -11,6 +11,9 @@ rules_version = '2';
 //                                só o administrador dá esse papel (não dá para pedir)
 //   papel "editor" ............. + lê tudo e grava (ciclos, batimetrias, cronograma, aferição, histórico)
 //   papel "admin" .............. + gerencia a lista de acessos (coleção acessos)
+//   papel "producao" ........... vê o que qualquer pessoa vê e grava só a produção de campo
+//                                (estacas: tramos de armação prontos, controles/estacas/campo/armacao);
+//                                só o administrador dá esse papel (não dá para pedir)
 //   quem entrou ............... grava o próprio registro (usuarios) e pode pedir acesso (solicitacoes)
 // O papel fica em acessos/{e-mail em minúsculas}.papel. Nenhum e-mail fica escrito aqui: os
 // administradores são só os da coleção acessos. Ninguém consegue tirar o próprio acesso de admin, então
@@ -41,7 +44,7 @@ service cloud.firestore {
       allow create, update: if ehAdmin()
         && email == email.lower()
         && request.resource.data.keys().hasOnly(['papel', 'nome', 'por', 'em'])
-        && request.resource.data.papel in ['admin', 'editor', 'cronograma', 'gerente']
+        && request.resource.data.papel in ['admin', 'editor', 'cronograma', 'gerente', 'producao']
         && request.resource.data.por == meuEmail()
         // ninguém tira o próprio acesso de administrador (evita ficar sem admin)
         && (email != meuEmail() || request.resource.data.papel == 'admin');
@@ -118,7 +121,8 @@ service cloud.firestore {
         allow read: if (ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes']))
           || (controle == 'estacas' && subcolecao in ['cadastro', 'apontamentos', 'campo'])
           || (controle == 'estacas' && subcolecao == 'planos' && veCronograma());
-        allow write: if ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes']);
+        allow write: if (ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes']))
+          || (controle == 'estacas' && subcolecao == 'campo' && id == 'armacao' && papel() == 'producao');
       }
     }
 

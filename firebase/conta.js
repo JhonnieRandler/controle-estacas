@@ -39,6 +39,7 @@ export const PAPEIS = {
   editor: "Edita e vê tudo",
   cronograma: "Vê o cronograma",
   gerente: "Gerente (vê o cronograma e o painel gerencial, sem editar)",
+  producao: "Produção (aponta a produção de campo, ex.: armação das estacas)",
 };
 const norm = (e) => String(e || "").trim().toLowerCase();
 const refAcesso = (email) => doc(db, "acessos", norm(email));

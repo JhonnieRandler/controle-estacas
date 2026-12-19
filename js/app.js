@@ -103,7 +103,7 @@ function novoEstado(){ return {versao:1, seedVersao: SEED_VERSAO, estacas: seedE
 let S = FBD.estado ? {...FBD.estado} : novoEstado();
 if (!S.estacas || !S.estacas.length) S.estacas = seedEstacas();
 S.seedVersao = SEED_VERSAO;
-S.apontamentos ||= [];
+S.apontamentos ||= []; S.armacao ||= {};
 // Migração: estaca ainda de projeto básico no Firebase que já tem versão executiva no cadastro do arquivo
 // (js/dados/cadastro.js) passa a usar a executiva. Os apontamentos ficam como estão (são ligados pelo id).
 // Quem edita grava a troca no Firebase; para os demais ela vale só na tela até alguém que edita abrir o app.
@@ -285,7 +285,7 @@ function salvar(){
 }
 // alguém gravou no Firebase (ou outra aba): atualiza a tela ao vivo
 window.aoAtualizarDados = novo => {
-  Object.assign(S, novo); S.itensGrupo ||= {}; S.blocos ||= {}; S.apontamentos ||= []; S.equipamentos ||= {};
+  Object.assign(S, novo); S.itensGrupo ||= {}; S.blocos ||= {}; S.apontamentos ||= []; S.equipamentos ||= {}; S.armacao ||= {};
   render();
   if (!$("#rel").hidden) renderRelatorio();
 };
@@ -425,7 +425,7 @@ $("#btnTema").onclick = () => {
 function render(){
   C = calcular();
   preencherSegmentos();
-  renderFonte(); renderPainel(); renderEstacas(); renderBlocos(); renderItens(); renderLanc(); renderDados();
+  renderFonte(); renderPainel(); renderEstacas(); renderBlocos(); renderItens(); renderLanc(); renderDados(); renderArm();
   if (abaAtual==="semana") renderSemana();
   if (abaAtual==="sim") renderSim(); else pararSim();
   if (abaAtual==="v3d") V3D.mostrar(); else V3D.sujo = true;
@@ -561,6 +561,7 @@ function renderPainel(){
   }</tbody></table>`;
 
   renderMapa(ids, {area, disc, seg, tot, ok, run, intf});
+  renderArmResumo(ids);
 }
 
 /* ===================== PLANTA (estilo folha de projeto) ===================== */
@@ -832,21 +833,23 @@ function renderMapa(sel, info){
   const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concluída":"#2e8b57","Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
   const raio = {RAIZ:0.45, "1016":0.95, "1219":1.1};
+  const modoArm = PRODUCAO && $("#mapa-modo").value === "arm", corArm = ARM_COR();
   for (const e of es){
-    const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s);
-    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
+    const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s), ar = modoArm ? armacaoDe(e, s) : null;
+    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)${ar ? ` · armação: ${ARM_NOME[ar.estado]} (${ar.np}/${ar.n} tramos)` : ""}</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${ar ? corArm[ar.estado] : corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
   }
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
   const recorte = [AREA_NOME[info.area], DISC_NOME[info.disc], nomeSegs(info.seg)].filter(Boolean).join(" · ");
   $("#mapa-svg").innerHTML = `<svg id="planta" viewBox="${f(vb.x)} ${f(vb.y)} ${f(vb.w)} ${f(vb.h)}" font-family="Segoe UI,Arial,sans-serif" preserveAspectRatio="xMidYMid meet">${o}</svg>
     <div class="carimbo">
-      <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – AVANÇO</b><span>Laje estaqueada · Terminal de contêineres</span></div>
+      <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – ${modoArm ? "ARMAÇÃO" : "AVANÇO"}</b><span>Laje estaqueada · Terminal de contêineres</span></div>
       <div class="cb-cel"><span>Recorte</span><b>${esc(recorte)}</b></div>
-      <div class="cb-cel"><span>Estacas</span><b>${info.ok} concluídas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
+      ${modoArm ? `<div class="cb-cel"><span>Armação</span><b>${["pronta","parcial","inst"].map(k=>`${es.filter(e=>armacaoDe(e).estado===k).length} ${ARM_NOME[k].toLowerCase()}`).join(" · ")}</b></div>` : ""}
+      <div class="cb-cel"${modoArm ? ' style="display:none"' : ""}><span>Estacas</span><b>${info.ok} concluídas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
       <div class="cb-cel"><span>Posição em</span><b>${fmtData(t || hoje())}</b></div>
       <div class="cb-leg">
-        <span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>
+        ${modoArm ? ["nada","parcial","pronta","inst"].map(k=>`<span><i class="lg" style="background:${corArm[k]}"></i>${ARM_NOME[k]}</span>`).join("") : `<span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>`}
         <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz Ø410</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span>
         <span><i class="lg" style="border-radius:2px;background:#fff0c2;border:1px dashed #3b7dd8"></i>Bloco arrasado</span><span><i class="lg" style="border-radius:2px;background:#bfe3cc;border:1px dashed #3b7dd8"></i>Bloco concretado</span>
       </div>
@@ -866,6 +869,7 @@ function desenhoFundo(G, cor = "var(--muted)"){
     // península (dragagem): contorno bem leve, só de referência
     + (F.pen ? `<path class="fundo" transform="matrix(${m.join(" ")})" d="${F.pen}" fill="none" stroke="${cor}" stroke-width="0.5" vector-effect="non-scaling-stroke" opacity="0.25" pointer-events="none"/>` : "");
 }
+$("#mapa-modo").onchange = () => { if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
 $("#mapa-fundo").onchange = () => { if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
 // ---- filme da planta (como o "Reproduzir" do Controle de Dragagem): um dia por passo, do 1º apontamento até hoje ----
 function prepararFilme(){
@@ -1338,6 +1342,114 @@ function abrirEstaca(id, editar){
 }
 $("#dlg-x").onclick = () => $("#dlg").close();
 
+/* ===================== ARMAÇÃO: TRAMOS ===================== */
+// A armação de cada estaca é montada em tramos (barras de até 12 m, emendados por traspasse na instalação).
+// Dentro de um grupo os tramos são iguais e não têm estaca certa até a instalação, por isso a produção é contada
+// por grupo e tramo; o app distribui o que foi montado pelas estacas na ordem de execução.
+// Só quem tem o papel "produção" ou edita vê e lança (por enquanto).
+const PRODUCAO = EDITOR || document.body.dataset.producao === "1";
+// tramos de projeto (m, de cima para baixo) lidos dos desenhos de armação; as demais estacas são estimadas
+const TRAMOS_PROJ = [
+  {seg:"01A", tipo:"RAIZ", blocos:["B1","B2","B3","B4","B5"], t:[12, 12, 9], doc:"DWG-00014-A2", nome:"Raiz, blocos B1 a B5"},
+  {seg:"01A", tipo:"RAIZ", blocos:["B6"], t:[12, 12, 9.05], doc:"DWG-00014-A2", nome:"Raiz, bloco B6"},
+  {seg:"04", tipo:"RAIZ", t:[12, 7.25, 10.8], doc:"DWG-00201-0", nome:"Raiz, blocos B7 a B9"},
+  {seg:"01A", estacas:["1-A","1-B","2-A","2-B","2-C","2-D","2-E"], t:[12, 12, 11.27], doc:"DWG-00012-B", nome:"Ø1219: 1-A, 1-B, 2-A a 2-E"},
+  {seg:"01A", estacas:["1-H","2-H"], t:[12, 12, 8.51], doc:"DWG-00012-B", nome:"Ø1219: 1-H e 2-H"},
+  {seg:"01A", estacas:["0-A","0-B","1-C","2-F","2-G"], t:[12, 12, 6.95], doc:"DWG-00013-B", nome:"0-A, 0-B, 1-C, 2-F, 2-G"},
+  {seg:"01A", estacas:["0-C1","0-C2","0-D1","0-D2","1-E1","1-E2","1-F1","1-F2","1-G1","1-G2"], t:[12, 11.85, 6.48], doc:"DWG-00013-B", nome:"0-C1 a 1-G2 (10 estacas)"}];
+const _tramos = new Map();
+function tramosDe(e){
+  if (_tramos.has(e.id)) return _tramos.get(e.id);
+  const i = TRAMOS_PROJ.findIndex(r=>r.seg===e.segmento && (r.estacas ? r.estacas.includes(e.estaca) : r.tipo===e.tipo && (!r.blocos || r.blocos.includes(e.bloco_eixo))));
+  let r;
+  if (i >= 0){ const p = TRAMOS_PROJ[i]; r = {t: p.t, doc: p.doc, estimado: false, grupo: "p" + i, nomeGrupo: `${nomeSegmento(p.seg)} · ${p.nome}`}; }
+  else {   // estimado: nos desenhos, a soma dos tramos fica perto do comprimento da estaca + 3 m (espera e emendas)
+    const tot = (e.cota_arrasamento_m - e.cota_pe_pino_m) + 3, n = Math.ceil(tot/12);
+    const t = [...Array(n - 1).fill(12), +(tot - 12*(n - 1)).toFixed(1)];
+    if (n > 1 && t[n-1] < 4) t[n-2] = t[n-1] = +((12 + t[n-1])/2).toFixed(1);   // sem tramo curto demais no pé
+    // agrupado por segmento, tipo e quantidade de tramos (os comprimentos estimados variam pouco)
+    r = {t, doc: null, estimado: true, grupo: `e|${e.segmento}|${tipoChave(e)}|${n}`, nomeGrupo: `${nomeSegmento(e.segmento)} · ${tipoNome(e)} · ${n} tramos (estimado)`};
+  }
+  _tramos.set(e.id, r); return r;
+}
+console.assert(tramosDe({id:"t|x", segmento:"02", tipo:"METALICA", estaca:"x", diametro_mm:1219, cota_arrasamento_m:1.75, cota_pe_pino_m:-28}).t.length === 3, "tramosDe: estimativa");
+const ARM_NOME = {nada:"Nenhum tramo pronto", parcial:"Tramos em montagem", pronta:"Pronta para instalar", inst:"Instalada"};
+const ARM_COR = () => ({nada: PAL_TEMA.naoIni, parcial:"#f0b400", pronta:"#2a9df4", inst:"#2e8b57"});
+const etapaArm = e => etapasDe(e).find(t=>/armação/i.test(t.nome));
+// distribuição do que foi montado (S.armacao: {id: {grupo, tramo, qtd, data}}) pelas estacas de cada grupo.
+// Instalações a partir do primeiro lançamento do grupo consomem um tramo de cada; as anteriores (antes do controle) não.
+// O saldo vai para as estacas não instaladas: primeiro as já iniciadas, depois na ordem do cadastro.
+let _aloc = null;
+function alocacaoArm(){
+  if (_aloc && _aloc.C === C) return _aloc;
+  const porGrupo = new Map();
+  for (const e of S.estacas){ const g = tramosDe(e).grupo; (porGrupo.get(g) || porGrupo.set(g, []).get(g)).push(e); }
+  const regs = Object.values(S.armacao || {}), est = new Map(), grupos = new Map();
+  for (const [g, es] of porGrupo){
+    const tr = tramosDe(es[0]), rg = regs.filter(r=>r.grupo===g), inicio = rg.map(r=>r.data).sort()[0] || null;
+    const mont = tr.t.map((_, k)=>rg.filter(r=>+r.tramo===k+1).reduce((s, r)=>s + (+r.qtd || 0), 0));
+    const dataInst = e => { const et = etapaArm(e), s = C.statusEst[e.id];
+      return et && s.concl.has(et.id) ? S.apontamentos.filter(a=>a.estacaId===e.id && a.etapa===et.id && a.concluida).map(a=>a.data).sort().pop() || "" : null; };
+    const inst = es.filter(e=>dataInst(e)!=null), consumo = inicio ? inst.filter(e=>dataInst(e) >= inicio).length : 0;
+    const saldo = mont.map(m=>Math.max(0, m - consumo));
+    const fila = es.filter(e=>dataInst(e)==null).sort((a, b)=>(C.statusEst[a.id].iniciadas.size ? 0 : 1) - (C.statusEst[b.id].iniciadas.size ? 0 : 1));
+    const resto = [...saldo];
+    for (const e of fila) est.set(e.id, tr.t.map((_, k)=>resto[k] > 0 ? (resto[k]--, true) : false));
+    for (const e of inst) est.set(e.id, tr.t.map(()=>true));
+    const faixa = tr.t.map((_, k)=>{ const v = es.map(e=>tramosDe(e).t[k]); const a = Math.min(...v), b = Math.max(...v); return a === b ? fmt(a) : `${fmt(a, 1)}–${fmt(b, 1)}`; });
+    grupos.set(g, {g, nome: tr.nomeGrupo, t: tr.t, faixa, doc: tr.doc, estimado: tr.estimado, n: es.length, nInst: inst.length, consumo, mont, saldo,
+      prontas: fila.filter(e=>est.get(e.id).every(Boolean)).length, regs: rg, seg: es[0].segmento, tipo: tipoChave(es[0])});
+  }
+  return _aloc = {C, est, grupos};
+}
+function armacaoDe(e, s = C.statusEst[e.id]){
+  const tr = tramosDe(e), prontos = alocacaoArm().est.get(e.id) || tr.t.map(()=>false), np = prontos.filter(Boolean).length;
+  const et = etapaArm(e), inst = !!et && s.concl.has(et.id);
+  return {...tr, prontos, np, n: tr.t.length, estado: inst ? "inst" : np === tr.t.length ? "pronta" : np ? "parcial" : "nada"};
+}
+function renderArm(){
+  if (!PRODUCAO) return;
+  const seg = $("#a-seg").value, tipo = $("#a-tipo").value, A = alocacaoArm();
+  const gs = [...A.grupos.values()].filter(g=>(!seg || g.seg===seg) && (!tipo || g.tipo===tipo));
+  // formulário: grupo e tramo
+  const sel = $("#am-grupo"), atual = sel.value;
+  sel.innerHTML = gs.map(g=>`<option value="${esc(g.g)}" ${g.g===atual?"selected":""}>${esc(g.nome)} (${g.n} estacas)</option>`).join("");
+  const g0 = A.grupos.get(sel.value), selT = $("#am-tramo"), tAt = selT.value;
+  selT.innerHTML = g0 ? g0.t.map((m, k)=>`<option value="${k+1}" ${String(k+1)===tAt?"selected":""}>T${k+1} · ${g0.faixa[k]} m${k===0?" (topo)":k===g0.t.length-1?" (pé)":""}</option>`).join("") : "";
+  $("#t-arm").innerHTML = `<thead><tr><th>Grupo</th><th>Estacas</th><th>Tramos montados / necessários · em estoque</th><th>Prontas para instalar</th><th>Fonte</th></tr></thead><tbody>${gs.map(g=>`<tr>
+    <td><b>${esc(g.nome)}</b></td><td>${g.n}${g.nInst ? ` <span class="muted">(${g.nInst} instaladas)</span>` : ""}</td>
+    <td><div class="tramos">${g.t.map((m, k)=>`<span class="tramo ${g.saldo[k] ? "ok" : ""}"><b>T${k+1}</b> ${g.faixa[k]} m · ${g.mont[k]}/${g.n - (g.nInst - g.consumo)}${g.saldo[k] ? ` · <b>${g.saldo[k]}</b> em estoque` : ""}</span>`).join("")}</div></td>
+    <td>${g.prontas || "–"}</td><td class="muted" style="font-size:11px">${g.estimado ? "estimado (sem desenho)" : esc(g.doc)}</td></tr>`).join("")}</tbody>`;
+  // lançamentos (mais recentes primeiro)
+  const regs = Object.entries(S.armacao || {}).map(([id, r])=>({id, ...r})).filter(r=>gs.some(g=>g.g===r.grupo)).sort((a, b)=>(b.data + b.criadoEm).localeCompare(a.data + a.criadoEm));
+  $("#t-arm-lanc").innerHTML = `<thead><tr><th>Data</th><th>Grupo</th><th>Tramo</th><th>Quantidade</th><th></th></tr></thead><tbody>${regs.slice(0, 200).map(r=>{ const g = A.grupos.get(r.grupo);
+    return `<tr><td>${fmtData(r.data)}</td><td>${esc(g?.nome || r.grupo)}</td><td>T${r.tramo}${g ? ` · ${g.faixa[r.tramo-1]} m` : ""}</td><td>${r.qtd}</td>
+      <td><button type="button" class="btn sec sm" data-del="${esc(r.id)}">Excluir</button></td></tr>`; }).join("") || '<tr><td colspan="5" class="muted">Nenhum lançamento ainda.</td></tr>'}</tbody>`;
+}
+["#a-seg","#a-tipo","#am-grupo"].forEach(s=>$(s).addEventListener("change", renderArm));
+$("#am-data").value = hoje();
+$("#am-form").addEventListener("submit", ev=>{
+  ev.preventDefault();
+  const f = ev.target, qtd = Math.round(Number(f.qtd.value));
+  if (!f.grupo.value || !(qtd > 0)) return;
+  const id = "arm" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  S.armacao[id] = {grupo: f.grupo.value, tramo: Number(f.tramo.value), qtd, data: f.data.value || hoje(), criadoEm: new Date().toISOString()};
+  f.qtd.value = ""; salvar(); render(); toast(`${qtd} tramo${qtd > 1 ? "s" : ""} lançado${qtd > 1 ? "s" : ""}`);
+});
+$("#t-arm-lanc").addEventListener("click", ev=>{
+  const b = ev.target.closest("[data-del]"); if (!b || !confirm("Excluir este lançamento de tramos montados?")) return;
+  delete S.armacao[b.dataset.del]; salvar(); render();
+});
+$("#arm-resumo").addEventListener("click", ev=>{ const c = ev.target.closest(".chip[data-id]"); if (c) abrirEstaca(c.dataset.id); });
+// resumo no Painel (mesmo recorte da planta)
+function renderArmResumo(ids){
+  if (!PRODUCAO) return;
+  const l = S.estacas.filter(e=>ids.has(e.id)).map(e=>({e, a: armacaoDe(e)})), c = k => l.filter(x=>x.a.estado===k).length;
+  const prontas = l.filter(x=>x.a.estado==="pronta"), cor = ARM_COR();
+  $("#arm-resumo").innerHTML = `<div class="arm-kp">${["pronta","parcial","nada","inst"].map(k=>`<span><i class="lg" style="background:${cor[k]}"></i>${ARM_NOME[k]}: <b>${c(k)}</b></span>`).join("")}</div>
+    ${prontas.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">Prontas aguardando instalação (pela ordem de execução):</div><div class="chips">${prontas.map(x=>`<span class="chip click" data-id="${esc(x.e.id)}">${esc(x.e.estaca)}</span>`).join("")}</div>` : ""}`;
+}
+
 /* ===================== VISTA EXPLODIDA DA ESTACA ===================== */
 // Público (sem login) e logados: a estaca em 3D separada nas peças de cada etapa, com datas e quantidades.
 // Mostra só dados de execução; observações, horários e equipe ficam de fora.
@@ -1371,7 +1483,9 @@ const VX = {
       const proj = t.ref==="arrasamento" ? e.cota_arrasamento_m - e.cota_pe_camisa_m : e.cota_pe_camisa_m - e.cota_pe_pino_m;
       if (t.medida==="cota") qtd = `${metros ? fmt(metros) : ini ? "–" : "0"} / ${fmt(proj)} m` + ((ok && metros) || ating!=null ? ` · pé EL. ${fmt(ok ? base : ating)}` : "");
       if (t.medida==="volume") qtd = `${vol ? fmt(vol) : ini ? "–" : "0"} / ${fmt(e.vol_total)} m³`;
-      return {t, topo, base, k, forma, ok, ini, fim, ating, qtd, equip, sit};
+      const arm = forma==="gaiola" || forma==="espiral" ? armacaoDe(e, s) : null;
+      if (arm) qtd = `${arm.n} tramos (${arm.t.map(m=>fmt(m)).join(" + ")} m)` + (PRODUCAO && !ok ? ` · ${arm.np}/${arm.n} montados` : "");
+      return {t, topo, base, k, forma, ok, ini, fim, ating, qtd, equip, sit, arm};
     });
   },
   abrir(id){
@@ -1463,7 +1577,14 @@ const VX = {
         for (let k = 0; k < 4; k++) peca(new THREE.CylinderGeometry(r*0.07, r*0.07, h, 6), r*0.82*Math.cos(k*Math.PI/2), r*0.82*Math.sin(k*Math.PI/2));
       };
       const desenha = p.forma==="espiral" ? espiral : add;
-      if (p.ok) desenha(p.topo, p.base, COR.ok, 1);
+      if (p.arm && (p.ok || !p.ini)){
+        // armação em tramos: instalada em verde; antes disso, montados em azul (produção) e os que faltam em fantasma
+        const fx = (p.topo - p.base)/(p.arm.t.reduce((s, m)=>s + m, 0) + L/45*(p.arm.t.length - 1));   // cabe na altura da peça
+        let topo = p.topo;
+        p.arm.t.forEach((m0, j)=>{ const m = m0*fx, base = topo - m;
+          desenha(topo, base, p.ok ? COR.ok : PRODUCAO && p.arm.prontos[j] ? 0x2a9df4 : COR.todo, p.ok || (PRODUCAO && p.arm.prontos[j]) ? 1 : 0.22);
+          topo = base - L/45; });   // vista explodida: tramos separados por um vão (na obra se sobrepõem no traspasse)
+      } else if (p.ok) desenha(p.topo, p.base, COR.ok, 1);
       else {
         desenha(p.topo, p.base, COR.todo, 0.22);                               // projeto, em fantasma
         if (p.ini) desenha(p.topo, p.ating ?? (p.t.medida==="cota" ? p.topo - 0.4 : p.base), COR[p.sit], 1);
