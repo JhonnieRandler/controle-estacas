@@ -37,7 +37,7 @@ const erroNaTela = (msg) => {
 
 async function iniciar() {
   const ses = await lerSessao();
-  const edicao = ses.papel === "admin" || ses.papel === "editor", verCron = edicao || ses.papel === "cronograma";
+  const edicao = ses.papel === "admin" || ses.papel === "editor", verCron = edicao || ses.papel === "cronograma" || ses.papel === "gerente";
   document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : "leitura";
   window.SESSAO = ses;
 

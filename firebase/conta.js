@@ -38,6 +38,7 @@ export const PAPEIS = {
   admin: "Administrador (edita, vê tudo e gerencia acessos)",
   editor: "Edita e vê tudo",
   cronograma: "Vê o cronograma",
+  gerente: "Gerente (vê o cronograma e o painel gerencial, sem editar)",
 };
 const norm = (e) => String(e || "").trim().toLowerCase();
 const refAcesso = (email) => doc(db, "acessos", norm(email));
@@ -93,7 +94,7 @@ export async function salvarMeuNome(nome) {
 
 /* ---------- pedido de acesso (o próprio usuário) ---------- */
 export async function solicitarAcesso(papel, motivo, nome) {
-  if (!PAPEIS[papel]) throw new Error("acesso inválido");
+  if (!PAPEIS[papel] || papel === "gerente") throw new Error("acesso inválido");   // gerente: só o administrador dá
   const email = norm(auth.currentUser?.email);
   await setDoc(refPedido(email), { papel, motivo: String(motivo || "").trim().slice(0, 500) || null,
     nome: String(nome || "").trim().slice(0, 80) || null, em: serverTimestamp(), status: "pendente" });

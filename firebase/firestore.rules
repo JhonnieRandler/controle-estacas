@@ -7,6 +7,8 @@ rules_version = '2';
 //   qualquer pessoa ............ lê o resumo (controles/{controle}) e o que os Painéis mostram (ciclos da dragagem;
 //                                cadastro, apontamentos e campo das estacas)
 //   papel "cronograma" ......... + lê o cronograma
+//   papel "gerente" ............ + lê o cronograma e o painel gerencial (coleção gerencial), sem gravar nada;
+//                                só o administrador dá esse papel (não dá para pedir)
 //   papel "editor" ............. + lê tudo e grava (ciclos, batimetrias, cronograma, aferição, histórico)
 //   papel "admin" .............. + gerencia a lista de acessos (coleção acessos)
 //   quem entrou ............... grava o próprio registro (usuarios) e pode pedir acesso (solicitacoes)
@@ -29,7 +31,8 @@ service cloud.firestore {
     }
     function ehAdmin() { return papel() == 'admin'; }
     function ehEditor() { return ehAdmin() || papel() == 'editor'; }
-    function veCronograma() { return ehEditor() || papel() == 'cronograma'; }
+    function veCronograma() { return ehEditor() || papel() in ['cronograma', 'gerente']; }
+    function veGerencial() { return ehAdmin() || papel() == 'gerente'; }
 
     // ---------- lista de acessos ----------
     match /acessos/{email} {
@@ -38,7 +41,7 @@ service cloud.firestore {
       allow create, update: if ehAdmin()
         && email == email.lower()
         && request.resource.data.keys().hasOnly(['papel', 'nome', 'por', 'em'])
-        && request.resource.data.papel in ['admin', 'editor', 'cronograma']
+        && request.resource.data.papel in ['admin', 'editor', 'cronograma', 'gerente']
         && request.resource.data.por == meuEmail()
         // ninguém tira o próprio acesso de administrador (evita ficar sem admin)
         && (email != meuEmail() || request.resource.data.papel == 'admin');
@@ -119,10 +122,11 @@ service cloud.firestore {
       }
     }
 
-    // ---------- painel gerencial (secreto): só administradores ----------
+    // ---------- painel gerencial (secreto): administradores gravam; gerentes só leem ----------
     // Coleção própria, fora de "controles": nenhuma regra acima (leitura pública, editores) vale para ela.
     match /gerencial/{caminho=**} {
-      allow read, write: if ehAdmin();
+      allow read: if veGerencial();
+      allow write: if ehAdmin();
     }
 
     // todo o resto fica fechado até ter regra própria

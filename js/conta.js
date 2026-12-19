@@ -9,9 +9,9 @@ const marcar = (sim) => { try { MARCAS_CONTA.forEach((k) => (sim ? localStorage.
 const URL_ACESSOS = "https://jhonnierandler.github.io/controle-dragagem/";   // a aba Acessos fica no Controle de Dragagem
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const fb = () => import("../firebase/conta.js");
-const NOME_PAPEL = { admin: "administrador", editor: "editor", cronograma: "vê o cronograma" };
-const PAPEL_LONGO = { admin: "Administrador (edita, vê tudo e gerencia acessos)", editor: "Editar e ver tudo", cronograma: "Ver o cronograma, os planos e a simulação" };
-const ORDEM = [null, "cronograma", "editor", "admin"];      // do menor para o maior acesso
+const NOME_PAPEL = { admin: "administrador", editor: "editor", cronograma: "vê o cronograma", gerente: "gerente" };
+const PAPEL_LONGO = { admin: "Administrador (edita, vê tudo e gerencia acessos)", editor: "Editar e ver tudo", cronograma: "Ver o cronograma, os planos e a simulação" , gerente: "Gerente (vê o cronograma e o painel gerencial, sem editar)" };
+const ORDEM = [null, "cronograma", "gerente", "editor", "admin"];      // do menor para o maior acesso
 const GSI_URL = "https://accounts.google.com/gsi/client";
 
 const ERROS = {
@@ -91,7 +91,7 @@ export function montar(ses, { comV = (u) => u } = {}) {
   /* ---------- pedido de acesso ---------- */
   const fDt = (t) => (t && typeof t.toDate === "function" ? t.toDate().toLocaleDateString("pt-BR") : "");
   function desenharPedido() {
-    const acima = ORDEM.slice(ORDEM.indexOf(ses.papel || null) + 1);   // só acessos maiores que o atual
+    const acima = ORDEM.slice(ORDEM.indexOf(ses.papel || null) + 1).filter((k) => k !== "gerente");   // gerente: só o administrador dá   // só acessos maiores que o atual
     const p = ses.pedido;
     if (!acima.length && p?.status !== "pendente") { elPed.hidden = true; return; }
     elPed.hidden = false;
