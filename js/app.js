@@ -1348,7 +1348,9 @@ const VX = {
   pecasDe(e, s, aps){
     const ets = etapasDe(e), valid = aps.filter(a=>!C.res[a.id]?.invalido);
     const ultCota = id => { const l = valid.filter(a=>a.etapa===id && a.cota!=null); return l.length ? l[l.length-1].cota : null; };
-    const arr = e.cota_arrasamento_m, peC = s.cotaCamisa ?? e.cota_pe_camisa_m, peP = s.cotaPino ?? e.cota_pe_pino_m;
+    // cota real só depois da etapa concluída; em andamento a peça mantém o tamanho de projeto e pinta só o trecho feito
+    const real = (alvo, v, proj) => s.concl.has(ets.find(x=>x.alvo===alvo && x.medida==="cota")?.id) ? v ?? proj : proj;
+    const arr = e.cota_arrasamento_m, peC = real("cota_pe_camisa_m", s.cotaCamisa, e.cota_pe_camisa_m), peP = real("cota_pe_pino_m", s.cotaPino, e.cota_pe_pino_m);
     const dC = e.diametro_mm/1000, dP = (DIAM_PINO[e.diametro_mm] || e.diametro_mm*0.85)/1000;
     // extensão de projeto de cada peça (cotas reais quando já medidas) e diâmetro relativo à camisa
     const ext = {R1:[arr, peC, 1, "tubo"], R2:[peC, peP, dP/dC], R3:[arr, peP, 0.62, "espiral"], R4:[arr, peP, 0.8],
