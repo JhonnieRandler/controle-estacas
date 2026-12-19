@@ -1355,8 +1355,8 @@ const TRAMOS_PROJ = [
   {seg:"04", tipo:"RAIZ", t:[12, 7.25, 10.8], doc:"DWG-00201-0", nome:"Raiz, blocos B7 a B9"},
   {seg:"01A", estacas:["1-A","1-B","2-A","2-B","2-C","2-D","2-E"], t:[12, 12, 11.27], doc:"DWG-00012-B", nome:"Ø1219: 1-A, 1-B, 2-A a 2-E"},
   {seg:"01A", estacas:["1-H","2-H"], t:[12, 12, 8.51], doc:"DWG-00012-B", nome:"Ø1219: 1-H e 2-H"},
-  {seg:"01A", estacas:["0-A","0-B","1-C","2-F","2-G"], t:[12, 12, 6.95], doc:"DWG-00013-B", nome:"0-A, 0-B, 1-C, 2-F, 2-G"},
-  {seg:"01A", estacas:["0-C1","0-C2","0-D1","0-D2","1-E1","1-E2","1-F1","1-F2","1-G1","1-G2"], t:[12, 11.85, 6.48], doc:"DWG-00013-B", nome:"0-C1 a 1-G2 (10 estacas)"}];
+  {seg:"01A", estacas:["0-A","0-B","1-C","2-F","2-G"], t:[12, 12, 6.95, 6.95], doc:"DWG-00013-B", nome:"0-A, 0-B, 1-C, 2-F, 2-G"},
+  {seg:"01A", estacas:["0-C1","0-C2","0-D1","0-D2","1-E1","1-E2","1-F1","1-F2","1-G1","1-G2"], t:[12, 11.85, 6.48, 6.48], doc:"DWG-00013-B", nome:"0-C1 a 1-G2 (10 estacas)"}];
 const _tramos = new Map();
 function tramosDe(e){
   if (_tramos.has(e.id)) return _tramos.get(e.id);
