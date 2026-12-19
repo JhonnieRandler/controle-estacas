@@ -1351,7 +1351,7 @@ const VX = {
     const arr = e.cota_arrasamento_m, peC = s.cotaCamisa ?? e.cota_pe_camisa_m, peP = s.cotaPino ?? e.cota_pe_pino_m;
     const dC = e.diametro_mm/1000, dP = (DIAM_PINO[e.diametro_mm] || e.diametro_mm*0.85)/1000;
     // extensão de projeto de cada peça (cotas reais quando já medidas) e diâmetro relativo à camisa
-    const ext = {R1:[arr, peC, 1, "tubo"], R2:[peC, peP, dP/dC], R3:[arr, peP, 0.62, "gaiola"], R4:[arr, peP, 0.8],
+    const ext = {R1:[arr, peC, 1, "tubo"], R2:[peC, peP, dP/dC], R3:[arr, peP, 0.62, "espiral"], R4:[arr, peP, 0.8],
       M1:[arr, peC, 1, "tubo"], MC:[arr, arr-1.2, 1.25, "anel"], M2:[arr, peC, 0.93, "solo"], M3:[peC, peP, dP/dC],
       M4:[arr, peP, 0.7, "gaiola"], M5:[arr, peP, 0.86], MA:[arr+0.15, arr-0.25, 1.05, "anel"]};
     return ets.map(t=>{
@@ -1450,10 +1450,21 @@ const VX = {
           : new THREE.MeshLambertMaterial({color: cor, transparent: opac<1, opacity: opac, depthWrite: opac>=1, side: p.forma==="tubo" ? THREE.DoubleSide : THREE.FrontSide});
         const m = new THREE.Mesh(geo, mat); m.position.y = (topo+base)/2 - y0; m.userData.x = x; this.g.add(m);
       };
-      if (p.ok) add(p.topo, p.base, COR.ok, 1);
+      // armação da estaca raiz: barras longitudinais com estribo em espiral (não treliça)
+      const espiral = (topo, base, cor, opac) => {
+        if (!(topo > base)) return;
+        const r = R*p.k, h = topo - base, passo = h/22, voltas = h/passo, mid = (topo+base)/2 - y0;
+        const curva = new THREE.Curve(); curva.getPoint = (u, alvo = new THREE.Vector3()) => alvo.set(r*Math.cos(u*voltas*2*Math.PI), h/2 - u*h, r*Math.sin(u*voltas*2*Math.PI));
+        const mat = () => new THREE.MeshLambertMaterial({color: cor, transparent: opac<1, opacity: opac, depthWrite: opac>=1});
+        const peca = (geo, px, pz) => { const m = new THREE.Mesh(geo, mat()); m.position.set(0, mid, 0); m.geometry.translate(px, 0, pz); m.userData.x = x; this.g.add(m); };
+        peca(new THREE.TubeGeometry(curva, Math.ceil(voltas*16), r*0.09, 6, false), 0, 0);
+        for (let k = 0; k < 4; k++) peca(new THREE.CylinderGeometry(r*0.07, r*0.07, h, 6), r*0.82*Math.cos(k*Math.PI/2), r*0.82*Math.sin(k*Math.PI/2));
+      };
+      const desenha = p.forma==="espiral" ? espiral : add;
+      if (p.ok) desenha(p.topo, p.base, COR.ok, 1);
       else {
-        add(p.topo, p.base, COR.todo, 0.22);                                   // projeto, em fantasma
-        if (p.ini) add(p.topo, p.ating ?? (p.t.medida==="cota" ? p.topo - 0.4 : p.base), COR[p.sit], 1);
+        desenha(p.topo, p.base, COR.todo, 0.22);                               // projeto, em fantasma
+        if (p.ini) desenha(p.topo, p.ating ?? (p.t.medida==="cota" ? p.topo - 0.4 : p.base), COR[p.sit], 1);
       }
       const el = document.createElement("div"); el.className = "vx-tag " + p.sit; el.innerHTML = `${p.t.id}<span> ${CURTO[p.t.id] || ""}</span>`;
       // etiquetas alternadas em duas alturas para não encavalar
