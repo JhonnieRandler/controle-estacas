@@ -6,7 +6,7 @@
    neste navegador. Entrar e sair recarregam a página no modo certo. */
 const MARCAS_CONTA = ["dragagem.conta", "otws.conta"];  // a mesma chave do Controle de Dragagem (e de js/iniciar.js)
 const marcar = (sim) => { try { MARCAS_CONTA.forEach((k) => (sim ? localStorage.setItem(k, "1") : localStorage.removeItem(k))); } catch (e) {} };
-const URL_ACESSOS = "https://jhonnierandler.github.io/controle-dragagem/";   // a aba Acessos fica no Controle de Dragagem
+const URL_ACESSOS = "https://jhonnierandler.github.io/controles/#acessos";   // os acessos ficam na página de controles
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const fb = () => import("../firebase/conta.js");
 const NOME_PAPEL = { admin: "administrador", editor: "editor", cronograma: "vê o cronograma", gerente: "gerente", producao: "produção" };
@@ -48,6 +48,16 @@ const carregarGsi = () => gsi || (gsi = new Promise((ok, erro) => {
 }));
 
 export function montar(ses, { comV = (u) => u } = {}) {
+  // acabamento: a logo volta ao topo; no celular o cabeçalho some ao rolar para baixo e volta ao rolar para cima
+  const marca = document.querySelector("header .marca"), cab = marca?.closest("header");
+  if (marca) {
+    Object.assign(marca, { tabIndex: 0, title: "Voltar ao topo" }); marca.setAttribute("role", "button");
+    const topo = () => scrollTo({ top: 0, behavior: "smooth" });
+    marca.addEventListener("click", topo);
+    marca.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); topo(); } });
+    let y0 = scrollY;
+    addEventListener("scroll", () => { const y = scrollY; if (Math.abs(y - y0) < 6) return; cab.classList.toggle("esconde", y > y0 && y > cab.offsetHeight); y0 = y; }, { passive: true });
+  }
   const el = document.getElementById("conta");
   if (!el) return;
   document.body.insertAdjacentHTML("beforeend", HTML);
@@ -87,7 +97,7 @@ export function montar(ses, { comV = (u) => u } = {}) {
   function abrirPerfil() {
     document.getElementById("contaTit").textContent = "Sua conta";
     document.getElementById("contaSub").innerHTML = `${esc(ses.email)}<br>Acesso atual: <b>${esc(ses.papel ? PAPEL_LONGO[ses.papel] : "só o Painel")}</b>`
-      + (ses.papel === "admin" ? `<br><a href="${URL_ACESSOS}" target="_blank" rel="noopener">Gerenciar acessos (Controle de Dragagem › Acessos)</a>` : "")
+      + (ses.papel === "admin" ? `<br><a href="${URL_ACESSOS}" target="_blank" rel="noopener">Gerenciar acessos (página de controles)</a>` : "")
       + (ses.papel === "admin" || ses.papelReal === "admin" ? `<label class="verComo">Ver o app como
         <select id="selVerComo">${[["", "Administrador (você)"], ["editor", "Editor"], ["gerente", "Gerente"], ["cronograma", "Vê o cronograma"], ["producao", "Produção"], ["publico", "Público (sem login)"]]
           .map(([v, n]) => `<option value="${v}"${(ses.verComo || "") === v ? " selected" : ""}>${n}</option>`).join("")}</select>

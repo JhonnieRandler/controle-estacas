@@ -418,3 +418,25 @@ body:not([data-vearm="1"]) .ve-arm{display:none !important}
 .tramo .tb{font:inherit;font-size:11px;padding:2px 6px;margin-left:4px;border-radius:10px;border:1px solid var(--borda,#ccc);background:transparent;color:inherit;cursor:pointer}
 .tramo .tb.ok{background:#2a9df4;border-color:#2a9df4;color:#fff}
 .tramo .tb small{opacity:.85}
+
+/* ---------- acabamento (igual nos três controles): transições, rolagem, cabeçalho no celular ---------- */
+html{scroll-behavior:smooth}
+button,a,input,select,textarea,.chip{transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .2s ease,transform .15s ease}
+@media (hover:hover){
+  button.btn:not(:disabled):hover{transform:translateY(-1px);box-shadow:0 3px 10px rgba(0,0,0,.14)}
+  button.btn:not(:disabled):active{transform:none;box-shadow:none}
+}
+.tab.on,.tela:not([hidden]){animation:acEntra .22s ease-out}
+dialog[open]{animation:acDlg .2s ease-out}
+@keyframes acEntra{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes acDlg{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
+/* barra de rolagem fina na cor do tema (só com mouse; no toque o sistema já esconde) */
+@media (pointer:fine){html,.scroll,dialog,textarea{scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--muted) 55%,transparent) transparent}}
+/* a logo volta ao topo */
+header .marca{cursor:pointer;border-radius:10px}
+header .marca:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
+/* celular: o cabeçalho fica preso no topo, some ao rolar para baixo e volta ao rolar para cima */
+@media (max-width:700px){header:has(.marca){position:sticky;top:0;z-index:40;transition:transform .25s ease}header.esconde{transform:translateY(-100%)}}
+/* o esqueleto do carregamento esmaece enquanto a página entra */
+.carregando{transition:opacity .4s ease}.carregando.sai{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}html{scroll-behavior:auto}}

@@ -60,7 +60,7 @@ async function iniciar() {
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/dados/fundo.js"));
   await script(comV("js/app.js"));
-  document.getElementById("carregando").hidden = true;
+  { const c = document.getElementById("carregando"); c.classList.add("sai"); setTimeout(() => (c.hidden = true), 400); }   // esmaece sobre a página que entra
   document.body.classList.add("pronto");          // a página entra com um fade, como na dragagem
 
   // alguém gravou no banco: atualiza a tela sem recarregar
