@@ -1383,9 +1383,8 @@ const ARM_COR = () => ({nada: PAL_TEMA.naoIni, parcial:"#f0b400", pronta:"#2a9df
 const etapaArm = e => etapasDe(e).find(t=>/armação/i.test(t.nome));
 function armacaoDe(e, s = C.statusEst[e.id]){
   const tr = tramosDe(e), reg = S.armacao?.[e.id]?.t || [], et = etapaArm(e), inst = !!et && s.concl.has(et.id);
-  const prontos = tr.t.map((_, k)=>inst || !!reg[k]?.m), esperas = tr.t.map((_, k)=>inst || !!reg[k]?.e);
-  const np = prontos.filter(Boolean).length, ne = esperas.filter(Boolean).length, n = tr.t.length;
-  return {...tr, reg, prontos, esperas, np, ne, n, estado: inst ? "inst" : np === n && ne === n ? "pronta" : np || ne ? "parcial" : "nada"};
+  const prontos = tr.t.map((_, k)=>inst || !!reg[k]?.m), np = prontos.filter(Boolean).length, n = tr.t.length;
+  return {...tr, reg, prontos, np, n, estado: inst ? "inst" : np === n ? "pronta" : np ? "parcial" : "nada"};
 }
 console.assert((()=>{ const r = {t: [12, 12]}; return r.t.map((_, k)=>!![{m:"x"}][k]?.m).join() === "true,false"; })(), "armacaoDe: tramos");
 function renderArm(){
@@ -1393,27 +1392,31 @@ function renderArm(){
   const seg = $("#a-seg").value, tipo = $("#a-tipo").value, q = $("#a-busca").value.trim().toLowerCase(), so = $("#a-pend").checked;
   const l = S.estacas.filter(e=>(!seg || e.segmento===seg) && (!tipo || tipoChave(e)===tipo) && (!q || e.estaca.toLowerCase().includes(q)))
     .map(e=>({e, a: armacaoDe(e)})).filter(x=>!so || x.a.estado==="nada" || x.a.estado==="parcial");
-  const cor = ARM_COR(), bt = (e, k, campo, nome, d) => `<button type="button" class="tb ${d ? "ok" : ""}" data-id="${esc(e.id)}" data-k="${k}" data-c="${campo}" title="${d ? `${nome} em ${fmtData(d)} (clique para desfazer)` : `Marcar ${nome.toLowerCase()} como pronta`}">${nome}${d ? ` <small>${fmtData(d).slice(0, 5)}</small>` : ""}</button>`;
+  const cor = ARM_COR(), bt = (e, k, campo, nome, d) => `<button type="button" class="tb ${d ? "ok" : ""}" data-id="${esc(e.id)}" data-k="${k}" data-c="${campo}" title="${d ? `${nome} em ${fmtData(d)} (clique para desfazer)` : "Marcar o tramo como montado"}"${armEditar ? "" : " disabled"}>${nome}${d ? ` <small>${fmtData(d).slice(0, 5)}</small>` : ""}</button>`;
   $("#a-count").textContent = `${l.length} estacas`;
-  $("#t-arm").innerHTML = `<thead><tr><th>Estaca</th><th>Situação</th><th>Tramos (de cima para baixo): armação e espera</th><th>Fonte</th></tr></thead><tbody>${l.slice(0, 300).map(({e, a})=>`<tr>
+  $("#t-arm").innerHTML = `<thead><tr><th>Estaca</th><th>Situação</th><th>Tramos (de cima para baixo)</th><th>Fonte</th></tr></thead><tbody>${l.slice(0, 300).map(({e, a})=>`<tr>
     <td><b>${esc(e.estaca)}</b><div class="muted" style="font-size:11px">${esc(nomeSegmento(e.segmento))} · ${tipoNome(e)}</div></td>
     <td><i class="lg" style="background:${cor[a.estado]}"></i> ${ARM_NOME[a.estado]}</td>
-    <td><div class="tramos">${a.t.map((m, k)=>`<span class="tramo"><b>T${k+1}</b> ${fmt(m)} m ${a.estado==="inst" ? "" : bt(e, k, "m", "Armação", a.reg[k]?.m) + bt(e, k, "e", "Espera", a.reg[k]?.e)}</span>`).join("")}</div></td>
+    <td><div class="tramos">${a.t.map((m, k)=>`<span class="tramo"><b>T${k+1}</b> ${fmt(m)} m ${a.estado==="inst" ? "" : bt(e, k, "m", "Montado", a.reg[k]?.m)}</span>`).join("")}</div></td>
     <td class="muted" style="font-size:11px">${a.estimado ? "estimado (sem desenho)" : esc(a.doc)}</td></tr>`).join("") || '<tr><td colspan="4" class="muted">Nenhuma estaca neste filtro.</td></tr>'}</tbody>`;
 }
 ["#a-seg","#a-tipo","#a-pend"].forEach(s=>$(s).addEventListener("change", renderArm));
 $("#a-busca").addEventListener("input", renderArm);
 $("#am-data").value = hoje();
+let armEditar = false;   // evita marcar um tramo sem querer: só com "Apontar" ligado
+function modoArmEditar(sim){ armEditar = sim; $("#a-editar").classList.toggle("on", sim); $("#a-editar").textContent = sim ? "Concluir apontamento" : "Apontar tramos"; document.body.classList.toggle("arm-editando", sim); renderArm(); }
+$("#a-editar").addEventListener("click", () => modoArmEditar(!armEditar));
+document.addEventListener("click", ev=>{ if (armEditar && ev.target.closest("#nav button") && !ev.target.closest('[data-tab="arm"]')) modoArmEditar(false); });
 $("#t-arm").addEventListener("click", ev=>{
   const b = ev.target.closest("button.tb[data-id]"); if (!b) return;
   const id = b.dataset.id, k = +b.dataset.k, c = b.dataset.c, e = S.estacas.find(x=>x.id===id), n = tramosDe(e).t.length;
   const r = S.armacao[id] ? structuredClone(S.armacao[id]) : {t: []};
   while (r.t.length < n) r.t.push({});
-  const nome = c === "m" ? "armação" : "espera";
-  if (r.t[k][c]){ if (!confirm(`Desfazer a ${nome} do tramo T${k+1} da estaca ${e.estaca}?`)) return; delete r.t[k][c]; }
+  if (!armEditar) return;
+  if (r.t[k][c]){ if (!confirm(`Desfazer a montagem do tramo T${k+1} da estaca ${e.estaca}?`)) return; delete r.t[k][c]; }
   else r.t[k][c] = $("#am-data").value || hoje();
   r.t = r.t.map(x=>x || {});
-  if (r.t.every(x=>!x.m && !x.e)) delete S.armacao[id]; else S.armacao[id] = {...r, em: new Date().toISOString()};
+  if (r.t.every(x=>!x.m)) delete S.armacao[id]; else S.armacao[id] = {...r, em: new Date().toISOString()};
   salvar(); render();
 });
 $("#arm-resumo").addEventListener("click", ev=>{ const c = ev.target.closest(".chip[data-id]"); if (c) abrirEstaca(c.dataset.id); });
@@ -1423,7 +1426,7 @@ function renderArmResumo(ids){
   const l = S.estacas.filter(e=>ids.has(e.id)).map(e=>({e, a: armacaoDe(e)})), c = k => l.filter(x=>x.a.estado===k).length;
   const prontas = l.filter(x=>x.a.estado==="pronta"), cor = ARM_COR();
   $("#arm-resumo").innerHTML = `<div class="arm-kp">${["pronta","parcial","nada","inst"].map(k=>`<span><i class="lg" style="background:${cor[k]}"></i>${ARM_NOME[k]}: <b>${c(k)}</b></span>`).join("")}</div>
-    ${prontas.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">Prontas (armação e esperas) aguardando instalação:</div><div class="chips">${prontas.map(x=>`<span class="chip click" data-id="${esc(x.e.id)}">${esc(x.e.estaca)}</span>`).join("")}</div>` : ""}`;
+    ${prontas.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">Prontas aguardando instalação:</div><div class="chips">${prontas.map(x=>`<span class="chip click" data-id="${esc(x.e.id)}">${esc(x.e.estaca)}</span>`).join("")}</div>` : ""}`;
 }
 
 /* ===================== VISTA EXPLODIDA DA ESTACA ===================== */
@@ -1443,7 +1446,7 @@ const VX = {
     // extensão de projeto de cada peça (cotas reais quando já medidas) e diâmetro relativo à camisa
     const ext = {R1:[arr, peC, 1, "tubo"], R2:[peC, peP, dP/dC], R3:[arr, peP, 0.62, "espiral"], R4:[arr, peP, 0.8],
       M1:[arr, peC, 1, "tubo"], MC:[arr, arr-1.2, 1.25, "anel"], M2:[arr, peC, 0.93, "solo"], M3:[peC, peP, dP/dC],
-      M4:[arr, peP, 0.7, "gaiola"], M5:[arr, peP, 0.86], MA:[arr+0.15, arr-0.25, 1.05, "anel"]};
+      M4:[arr, peP, 0.7, "espiral"], M5:[arr, peP, 0.86], MA:[arr+0.15, arr-0.25, 1.05, "anel"]};
     return ets.map(t=>{
       const [topo, base, k, forma] = ext[t.id];
       const ok = s.concl.has(t.id), ini = s.iniciadas.has(t.id);
@@ -1459,8 +1462,8 @@ const VX = {
       const proj = t.ref==="arrasamento" ? e.cota_arrasamento_m - e.cota_pe_camisa_m : e.cota_pe_camisa_m - e.cota_pe_pino_m;
       if (t.medida==="cota") qtd = `${metros ? fmt(metros) : ini ? "–" : "0"} / ${fmt(proj)} m` + ((ok && metros) || ating!=null ? ` · pé EL. ${fmt(ok ? base : ating)}` : "");
       if (t.medida==="volume") qtd = `${vol ? fmt(vol) : ini ? "–" : "0"} / ${fmt(e.vol_total)} m³`;
-      const arm = forma==="gaiola" || forma==="espiral" ? armacaoDe(e, s) : null;
-      if (arm) qtd = `${arm.n} tramos (${arm.t.map(m=>fmt(m)).join(" + ")} m)` + (!ok && arm.estado !== "inst" ? ` · ${arm.np}/${arm.n} montados · ${arm.ne}/${arm.n} esperas` : "");
+      const arm = forma==="espiral" ? armacaoDe(e, s) : null;
+      if (arm) qtd = `${arm.n} tramos (${arm.t.map(m=>fmt(m)).join(" + ")} m)` + (!ok && arm.estado !== "inst" ? ` · ${arm.np}/${arm.n} montados` : "");
       return {t, topo, base, k, forma, ok, ini, fim, ating, qtd, equip, sit, arm};
     });
   },
@@ -1542,7 +1545,7 @@ const VX = {
           : new THREE.MeshLambertMaterial({color: cor, transparent: opac<1, opacity: opac, depthWrite: opac>=1, side: p.forma==="tubo" ? THREE.DoubleSide : THREE.FrontSide});
         const m = new THREE.Mesh(geo, mat); m.position.y = (topo+base)/2 - y0; m.userData.x = x; this.g.add(m);
       };
-      // armação da estaca raiz: barras longitudinais com estribo em espiral (não treliça)
+      // armação (raiz e metálicas): barras longitudinais com estribo em espiral, como nos desenhos de armação
       const espiral = (topo, base, cor, opac) => {
         if (!(topo > base)) return;
         const r = R*p.k, h = topo - base, passo = h/22, voltas = h/passo, mid = (topo+base)/2 - y0;

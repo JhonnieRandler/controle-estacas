@@ -440,3 +440,7 @@ header .marca:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
 /* o esqueleto do carregamento esmaece enquanto a página entra */
 .carregando{transition:opacity .4s ease}.carregando.sai{opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}html{scroll-behavior:auto}}
+.tramo .tb:disabled{cursor:default;opacity:.75}
+.tramo .tb:not(.ok):disabled{display:none}
+#a-editar.on{background:#f0b400;border-color:#f0b400;color:#1a1a1a}
+body.arm-editando #t-arm{outline:2px solid #f0b400;outline-offset:2px;border-radius:6px}

@@ -26,13 +26,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.20b",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.20b",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.20b",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.20b"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.20c",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.20c",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.20c",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.20c"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.20b">
+<link rel="stylesheet" href="css/app.css?v=2026.12.20c">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -43,7 +43,7 @@
      Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.20b"></script>
+<script src="js/esqueleto.js?v=2026.12.20c"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -214,8 +214,9 @@
   <!-- ARMAÇÃO -->
   <section id="tab-arm" class="tab so-prod">
     <div class="card">
-      <p class="muted" style="margin-top:0">A armação de cada estaca é montada em tramos (barras de até 12 m), emendados na instalação. Para cada tramo, marque quando a armação e a espera ficaram prontas: o clique usa a data abaixo; clicar de novo desfaz. A instalação é a etapa R3/M4 dos apontamentos. Tramos lidos dos desenhos de armação; sem desenho, estimados pelo comprimento da estaca.</p>
+      <p class="muted" style="margin-top:0">A armação de cada estaca é montada em tramos (barras de até 12 m), emendados na instalação. Para apontar, clique em <b>Apontar tramos</b> e marque cada tramo montado: o clique usa a data abaixo; clicar de novo desfaz. Ao terminar, clique em <b>Concluir apontamento</b>. A instalação é a etapa R3/M4 dos apontamentos. Tramos lidos dos desenhos de armação; sem desenho, estimados pelo comprimento da estaca.</p>
       <div class="filters">
+        <button type="button" class="btn" id="a-editar">Apontar tramos</button>
         <label class="muted">Data <input type="date" id="am-data"></label>
         <select id="a-seg" class="sel-seg"></select>
         <select id="a-tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Metálica Ø1016</option><option value="1219">Metálica Ø1219</option></select>
@@ -319,6 +320,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.20b"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.20c"></script>
 </body>
 </html>
