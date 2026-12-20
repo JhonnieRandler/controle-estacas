@@ -34,13 +34,17 @@ export const GOOGLE_CLIENT_ID = "1052837386070-79vm8rdhmf1hadcul1jaqo8rob23ldu4.
 export const auth = getAuth(app);
 auth.languageCode = "pt-BR";
 
+// três perfis; o Painel Gerencial é uma marcação à parte (acessos/{e-mail}.gerencial), para que ganhar um acesso
+// nunca tire outro. Os nomes antigos continuam valendo no banco até a migração (LEGADO).
 export const PAPEIS = {
-  admin: "Administrador (edita, vê tudo e gerencia acessos)",
-  editor: "Edita e vê tudo",
-  cronograma: "Vê o cronograma",
-  gerente: "Gerente (vê o cronograma e o painel gerencial, sem editar)",
-  producao: "Produção (aponta a produção de campo, ex.: armação das estacas)",
+  admin: "Administrador (edita tudo e gerencia acessos)",
+  gestao: "Gestão (vê tudo, inclusive a tendência e o planejamento, sem editar)",
+  campo: "Campo (lança apontamentos, interferências e a armação)",
 };
+export const LEGADO = { editor: "admin", cronograma: "gestao", gerente: "gestao", producao: "campo" };
+export const normPapel = (p) => LEGADO[p] || (PAPEIS[p] ? p : null);
+// quem vê o Painel Gerencial: administradores, os antigos gerentes e quem tem a marcação
+export const veGerencial = (d) => !!d && (["admin", "editor", "gerente"].includes(d.papel) || d.gerencial === true);
 const norm = (e) => String(e || "").trim().toLowerCase();
 const refAcesso = (email) => doc(db, "acessos", norm(email));
 const refUsuario = (email) => doc(db, "usuarios", norm(email));
@@ -51,9 +55,9 @@ export const usuarioAtual = () => new Promise((ok) => { const fim = onAuthStateC
 
 /** {papel, nome} do usuário logado (sem documento ou sem permissão = sem acesso). */
 async function acessoDe(u) {
-  try { const d = await getDoc(refAcesso(u.email)); if (d.exists()) return { papel: d.data().papel || null, nome: d.data().nome || null }; }
+  try { const d = await getDoc(refAcesso(u.email)); if (d.exists()) { const a = d.data(); return { papel: normPapel(a.papel), gerencial: veGerencial(a), nome: a.nome || null }; } }
   catch (e) { /* sem permissão de ler: trata como sem acesso */ }
-  return { papel: null, nome: null };
+  return { papel: null, gerencial: false, nome: null };
 }
 
 /** Pedido de acesso do próprio usuário (ou null). */
@@ -95,7 +99,7 @@ export async function salvarMeuNome(nome) {
 
 /* ---------- pedido de acesso (o próprio usuário) ---------- */
 export async function solicitarAcesso(papel, motivo, nome) {
-  if (!PAPEIS[papel] || papel === "gerente") throw new Error("acesso inválido");   // gerente: só o administrador dá
+  if (!PAPEIS[papel]) throw new Error("acesso inválido");
   const email = norm(auth.currentUser?.email);
   await setDoc(refPedido(email), { papel, motivo: String(motivo || "").trim().slice(0, 500) || null,
     nome: String(nome || "").trim().slice(0, 80) || null, em: serverTimestamp(), status: "pendente" });
@@ -113,20 +117,21 @@ export const ouvirPedidos = (cb, erro) => onSnapshot(collection(db, "solicitacoe
 export async function responderPedido(email, aceitar, papel, nome, resposta) {
   const eu = norm(auth.currentUser?.email), b = writeBatch(db);
   if (aceitar) {
-    if (!PAPEIS[papel]) throw new Error("papel inválido");
-    b.set(refAcesso(email), { papel, nome: nome || null, por: eu, em: serverTimestamp() });
+    if (!PAPEIS[normPapel(papel)]) throw new Error("papel inválido");
+    // merge: aceitar um pedido não tira a marcação do Painel Gerencial de quem já tinha
+    b.set(refAcesso(email), { papel: normPapel(papel), nome: nome || null, por: eu, em: serverTimestamp() }, { merge: true });
   }
   b.update(refPedido(email), { status: aceitar ? "aceita" : "recusada", por: eu, respondido: serverTimestamp(),
     resposta: String(resposta || "").trim().slice(0, 300) || null });
   await b.commit();
 }
 export async function listarAcessos() {
-  return (await getDocs(collection(db, "acessos"))).docs.map((d) => ({ email: d.id, ...d.data() }))
+  return (await getDocs(collection(db, "acessos"))).docs.map((d) => ({ email: d.id, ...d.data(), papelBruto: d.data().papel, papel: normPapel(d.data().papel), gerencial: veGerencial(d.data()) }))
     .sort((a, b) => a.email.localeCompare(b.email));
 }
-export async function salvarAcesso(email, papel, nome) {
+export async function salvarAcesso(email, papel, nome, gerencial = false) {
   if (!PAPEIS[papel]) throw new Error("papel inválido");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(norm(email))) throw new Error("e-mail inválido");
-  await setDoc(refAcesso(email), { papel, nome: nome || null, por: norm(auth.currentUser?.email), em: serverTimestamp() });
+  await setDoc(refAcesso(email), { papel, nome: nome || null, gerencial: papel === "admin" || !!gerencial, por: norm(auth.currentUser?.email), em: serverTimestamp() });
 }
 export const removerAcesso = (email) => deleteDoc(refAcesso(email));

@@ -9,9 +9,11 @@ const marcar = (sim) => { try { MARCAS_CONTA.forEach((k) => (sim ? localStorage.
 const URL_ACESSOS = "https://jhonnierandler.github.io/controles/#acessos";   // os acessos ficam na página de controles
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const fb = () => import("../firebase/conta.js");
-const NOME_PAPEL = { admin: "administrador", editor: "editor", cronograma: "vê o cronograma", gerente: "gerente", producao: "produção" };
-const PAPEL_LONGO = { admin: "Administrador (edita, vê tudo e gerencia acessos)", editor: "Editar e ver tudo", cronograma: "Ver o cronograma, os planos e a simulação" , gerente: "Gerente (vê o cronograma e o painel gerencial, sem editar)", producao: "Produção (aponta a produção de campo)" };
-const ORDEM = [null, "producao", "cronograma", "gerente", "editor", "admin"];      // do menor para o maior acesso
+const NOME_PAPEL = { admin: "administrador", gestao: "gestão", campo: "campo" };
+const PAPEL_LONGO = { admin: "Administrador (edita tudo e gerencia acessos)", gestao: "Gestão (vê tudo, inclusive a tendência e o planejamento, sem editar)", campo: "Campo (lança apontamentos, interferências e a armação)" };
+const LEGADO = { editor: "admin", cronograma: "gestao", gerente: "gestao", producao: "campo" };   // pedidos antigos
+const longo = (p) => PAPEL_LONGO[LEGADO[p] || p] || p;
+const PEDIVEIS = ["campo", "gestao", "admin"];   // os perfis não são uma escada: o pedido troca o acesso atual
 const GSI_URL = "https://accounts.google.com/gsi/client";
 
 const ERROS = {
@@ -96,10 +98,10 @@ export function montar(ses, { comV = (u) => u } = {}) {
 
   function abrirPerfil() {
     document.getElementById("contaTit").textContent = "Sua conta";
-    document.getElementById("contaSub").innerHTML = `${esc(ses.email)}<br>Acesso atual: <b>${esc(ses.papel ? PAPEL_LONGO[ses.papel] : "só o Painel")}</b>`
+    document.getElementById("contaSub").innerHTML = `${esc(ses.email)}<br>Acesso atual: <b>${esc(ses.papel ? longo(ses.papel) : "só o Painel")}</b>`
       + (ses.papel === "admin" ? `<br><a href="${URL_ACESSOS}" target="_blank" rel="noopener">Gerenciar acessos (página de controles)</a>` : "")
       + (ses.papel === "admin" || ses.papelReal === "admin" ? `<label class="verComo">Ver o app como
-        <select id="selVerComo">${[["", "Administrador (você)"], ["editor", "Editor"], ["gerente", "Gerente"], ["cronograma", "Vê o cronograma"], ["producao", "Produção"], ["publico", "Público (sem login)"]]
+        <select id="selVerComo">${[["", "Administrador (você)"], ["gestao", "Gestão"], ["campo", "Campo"], ["publico", "Público (sem login)"]]
           .map(([v, n]) => `<option value="${v}"${(ses.verComo || "") === v ? " selected" : ""}>${n}</option>`).join("")}</select>
         <span class="sub">Só nesta aba; nada muda nos acessos.</span></label>` : "");
     document.getElementById("selVerComo")?.addEventListener("change", (ev) => verComo(ev.target.value));
@@ -113,12 +115,12 @@ export function montar(ses, { comV = (u) => u } = {}) {
   const fDt = (t) => (t && typeof t.toDate === "function" ? t.toDate().toLocaleDateString("pt-BR") : "");
   function desenharPedido() {
     if (ses.papelReal) { elPed.hidden = true; return; }   // administrador vendo como outro perfil: sem pedido de acesso
-    const acima = ORDEM.slice(ORDEM.indexOf(ses.papel || null) + 1).filter((k) => k !== "gerente" && k !== "producao");   // gerente: só o administrador dá   // só acessos maiores que o atual
+    const acima = ses.papel === "admin" ? [] : PEDIVEIS.filter((k) => k !== ses.papel);
     const p = ses.pedido;
     if (!acima.length && p?.status !== "pendente") { elPed.hidden = true; return; }
     elPed.hidden = false;
     if (p?.status === "pendente") {
-      elPed.innerHTML = `<h3>Pedido de acesso</h3><p class="pedEstado pend">Você pediu <b>${esc(PAPEL_LONGO[p.papel])}</b>${fDt(p.em) ? ` em ${fDt(p.em)}` : ""}. Aguardando um administrador.</p>
+      elPed.innerHTML = `<h3>Pedido de acesso</h3><p class="pedEstado pend">Você pediu <b>${esc(longo(p.papel))}</b>${fDt(p.em) ? ` em ${fDt(p.em)}` : ""}. Aguardando um administrador.</p>
         <div class="acoes" style="justify-content:flex-end"><button type="button" class="btn" id="btnPedCancelar">Cancelar pedido</button></div>`;
       document.getElementById("btnPedCancelar").onclick = async (e) => {
         const b = e.currentTarget; b.disabled = true;
@@ -128,9 +130,9 @@ export function montar(ses, { comV = (u) => u } = {}) {
       return;
     }
     const ant = p
-      ? `<p class="pedEstado ${p.status === "aceita" ? "ok" : "rec"}">Seu pedido de <b>${esc(PAPEL_LONGO[p.papel])}</b> foi ${p.status === "aceita" ? "aceito" : "recusado"}${fDt(p.respondido) ? ` em ${fDt(p.respondido)}` : ""}${p.resposta ? `: “${esc(p.resposta)}”` : "."}</p>` : "";
-    elPed.innerHTML = `<h3>${ses.papel ? "Pedir mais acesso" : "Pedir acesso"}</h3>${ant}
-      <label>Acesso <select id="pedPapel">${acima.map((k) => `<option value="${k}">${esc(PAPEL_LONGO[k])}</option>`).join("")}</select></label>
+      ? `<p class="pedEstado ${p.status === "aceita" ? "ok" : "rec"}">Seu pedido de <b>${esc(longo(p.papel))}</b> foi ${p.status === "aceita" ? "aceito" : "recusado"}${fDt(p.respondido) ? ` em ${fDt(p.respondido)}` : ""}${p.resposta ? `: “${esc(p.resposta)}”` : "."}</p>` : "";
+    elPed.innerHTML = `<h3>${ses.papel ? "Pedir outro acesso" : "Pedir acesso"}</h3>${ant}${ses.papel ? `<p class="sub">O novo acesso substitui o atual.</p>` : ""}
+      <label>Acesso <select id="pedPapel">${acima.map((k) => `<option value="${k}">${esc(longo(k))}</option>`).join("")}</select></label>
       ${ses.papel ? "" : `<label>Seu nome <input id="pedNome" maxlength="80" autocomplete="name" value="${esc(ses.nomeGoogle || "")}"></label>`}
       <label>Para quê? <span class="sub">(opcional)</span><textarea id="pedMotivo" rows="2" maxlength="500" placeholder="Ex.: sou do planejamento e acompanho o cronograma"></textarea></label>
       <div class="acoes" style="justify-content:flex-end"><button type="button" class="btn primary" id="btnPedir">Enviar pedido</button></div>`;

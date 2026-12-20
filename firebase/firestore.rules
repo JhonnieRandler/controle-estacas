@@ -6,15 +6,14 @@ rules_version = '2';
 // Quem pode o quê (login do Firebase Authentication com a conta Google; e-mail verificado pelo Google):
 //   qualquer pessoa ............ lê o resumo (controles/{controle}) e o que os Painéis mostram (ciclos da dragagem;
 //                                cadastro, apontamentos e campo das estacas)
-//   papel "cronograma" ......... + lê o cronograma
-//   papel "gerente" ............ + lê o cronograma e o painel gerencial (coleção gerencial), sem gravar nada;
-//                                só o administrador dá esse papel (não dá para pedir)
-//   papel "editor" ............. + lê tudo e grava (ciclos, batimetrias, cronograma, aferição, histórico)
-//   papel "admin" .............. + gerencia a lista de acessos (coleção acessos)
-//   papel "producao" ........... vê o que qualquer pessoa vê e grava só a produção de campo
-//                                (estacas: tramos de armação prontos, controles/estacas/campo/armacao);
-//                                só o administrador dá esse papel (não dá para pedir)
+//   papel "campo" .............. + lê o texto interno das estacas (observações e equipe) e grava apontamentos,
+//                                interferências, datas dos blocos e tramos de armação
+//   papel "gestao" ............. + lê tudo (cronograma, planos, texto interno), sem gravar nada
+//   papel "admin" .............. + grava tudo e gerencia a lista de acessos (coleção acessos)
+//   marcação "gerencial" ....... lê o painel gerencial (coleção gerencial); o admin sempre lê
 //   quem entrou ............... grava o próprio registro (usuarios) e pode pedir acesso (solicitacoes)
+// Nomes antigos ainda aceitos até todos os acessos serem regravados: editor = admin; cronograma e gerente = gestao
+// (gerente também lê o gerencial); producao = campo.
 // O papel fica em acessos/{e-mail em minúsculas}.papel. Nenhum e-mail fica escrito aqui: os
 // administradores são só os da coleção acessos. Ninguém consegue tirar o próprio acesso de admin, então
 // a lista não fica sem administrador por engano; se um dia ficar, edite acessos/{e-mail} pelo console.
@@ -32,10 +31,15 @@ service cloud.firestore {
     function papel() {
       return logado() && exists(refAcesso()) ? get(refAcesso()).data.papel : '';
     }
-    function ehAdmin() { return papel() == 'admin'; }
-    function ehEditor() { return ehAdmin() || papel() == 'editor'; }
-    function veCronograma() { return ehEditor() || papel() in ['cronograma', 'gerente']; }
-    function veGerencial() { return ehAdmin() || papel() == 'gerente'; }
+    function ehAdmin() { return papel() in ['admin', 'editor']; }
+    function ehEditor() { return ehAdmin(); }
+    function ehGestao() { return papel() in ['gestao', 'cronograma', 'gerente']; }
+    function ehCampo() { return papel() in ['campo', 'producao']; }
+    function veCronograma() { return ehAdmin() || ehGestao(); }
+    function veInterno() { return ehAdmin() || ehGestao() || ehCampo(); }
+    function veGerencial() {
+      return ehAdmin() || papel() == 'gerente' || (logado() && exists(refAcesso()) && get(refAcesso()).data.get('gerencial', false) == true);
+    }
 
     // ---------- lista de acessos ----------
     match /acessos/{email} {
@@ -43,11 +47,13 @@ service cloud.firestore {
       allow list: if ehAdmin();
       allow create, update: if ehAdmin()
         && email == email.lower()
-        && request.resource.data.keys().hasOnly(['papel', 'nome', 'por', 'em'])
-        && request.resource.data.papel in ['admin', 'editor', 'cronograma', 'gerente', 'producao']
+        && request.resource.data.keys().hasOnly(['papel', 'nome', 'gerencial', 'por', 'em'])
+        && request.resource.data.papel in ['admin', 'gestao', 'campo']
+        && request.resource.data.get('gerencial', false) is bool
         && request.resource.data.por == meuEmail()
         // ninguém tira o próprio acesso de administrador (evita ficar sem admin)
         && (email != meuEmail() || request.resource.data.papel == 'admin');
+      // (a regra de trocar o próprio nome, abaixo, não deixa mexer em papel nem em gerencial)
       // cada um pode trocar só o próprio nome (papel continua igual)
       allow update: if logado() && email == meuEmail()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'por', 'em'])
@@ -78,7 +84,7 @@ service cloud.firestore {
       // o próprio usuário cria ou refaz o pedido (sempre "pendente"; não consegue se aprovar)
       allow create, update: if logado() && email == meuEmail()
         && request.resource.data.keys().hasOnly(['papel', 'motivo', 'nome', 'em', 'status'])
-        && request.resource.data.papel in ['admin', 'editor', 'cronograma']
+        && request.resource.data.papel in ['admin', 'gestao', 'campo']
         && request.resource.data.status == 'pendente'
         && request.resource.data.em == request.time
         && (request.resource.data.motivo == null
@@ -114,19 +120,22 @@ service cloud.firestore {
         allow read: if ehEditor();
         allow create: if ehEditor() && request.resource.data.por == meuEmail();
       }
-      // demais subcoleções: só editores (ex.: dragagem/registros/afericao), com estas exceções de leitura
-      // do controle de estacas: cadastro, apontamentos e campo (blocos das raiz, provas de carga) são
-      // públicos como o Painel; planos (sequência das raiz e plano de ataque) para quem vê o cronograma
+      // demais subcoleções: só o administrador (ex.: dragagem/registros/afericao), com estas exceções do
+      // controle de estacas: cadastro, apontamentos e campo (blocos, provas de carga, armação) são públicos
+      // como o Painel; interno (observações e equipe) para quem tem perfil; planos para quem vê o cronograma.
+      // O perfil Campo grava apontamentos, interno e, em campo, blocos, interferências e armação.
       match /{subcolecao}/{id} {
         allow read: if (ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes']))
           || (controle == 'estacas' && subcolecao in ['cadastro', 'apontamentos', 'campo'])
+          || (controle == 'estacas' && subcolecao == 'interno' && veInterno())
           || (controle == 'estacas' && subcolecao == 'planos' && veCronograma());
         allow write: if (ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes']))
-          || (controle == 'estacas' && subcolecao == 'campo' && id == 'armacao' && papel() == 'producao');
+          || (controle == 'estacas' && ehCampo() && (subcolecao in ['apontamentos', 'interno']
+              || (subcolecao == 'campo' && id in ['armacao', 'interferencias', 'blocos'])));
       }
     }
 
-    // ---------- painel gerencial (secreto): administradores gravam; gerentes só leem ----------
+    // ---------- painel gerencial (secreto): administradores gravam; quem tem a marcação só lê ----------
     // Coleção própria, fora de "controles": nenhuma regra acima (leitura pública, editores) vale para ela.
     match /gerencial/{caminho=**} {
       allow read: if veGerencial();

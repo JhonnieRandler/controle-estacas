@@ -26,24 +26,24 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.20e",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.20e",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.20e",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.20e"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.21a",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.21a",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.21a",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.21a"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.20e">
+<link rel="stylesheet" href="css/app.css?v=2026.12.21a">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js" defer></script>
 </head>
-<!-- Página única. Painel, 3D, Estacas, Apontamentos e relatório são públicos; quem entra com a conta Google
-     e tem acesso (coleção acessos, a mesma do Controle de Dragagem) vê também a Programação semanal e a
-     Simulação (papel "cronograma") ou edita (papéis "editor" e "admin"). Dados: Firebase, controles/estacas. -->
+<!-- Página única. Painel e relatório são públicos; com login (coleção acessos, a mesma dos outros controles):
+     Campo lança apontamentos e a armação; Gestão vê também o planejamento e a tendência; o administrador edita tudo.
+     Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.20e"></script>
+<script src="js/esqueleto.js?v=2026.12.21a"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -63,13 +63,12 @@
 <main>
   <nav class="abas" id="nav">
     <button data-tab="painel" class="on">Painel</button>
-    <button data-tab="semana" class="so-cron">Programação semanal</button>
-    <button data-tab="sim" class="so-cron">Simulação</button>
-    <button data-tab="v3d" class="so-cron">3D</button>
+    <button data-tab="semana" data-grupo="plan" class="so-cron">Planejamento</button>
     <button data-tab="arm" class="so-prod">Armação</button>
-    <button data-tab="estacas" class="so-cron">Estacas</button>
-    <button data-tab="lanc" class="so-cron">Apontamentos</button>
-    <button data-tab="dados" class="so-cron">Dados / Exportar</button>
+    <button data-tab="estacas" class="so-int">Estacas</button>
+    <button data-tab="lanc" class="so-int">Apontamentos</button>
+    <button data-tab="dados" class="so-cron">Exportar</button>
+    <button data-tab="admin" class="so-editor">Administração</button>
   </nav>
   <!-- PAINEL -->
   <section id="tab-painel" class="tab on">
@@ -91,16 +90,15 @@
       <div class="replay"><button class="btn sec sm" id="mapa-play">▶ Reproduzir</button><input type="range" id="mapa-slider" min="0" max="0" value="0"><span id="mapa-lbl" class="muted">Hoje</span></div>
     </div>
     <div class="card ve-arm" style="margin-top:12px"><h2>Armação das estacas (tramos montados)</h2><div id="arm-resumo"></div></div>
-    <div class="grid three" style="margin-top:12px">
-      <div class="card"><h2>Avanço por segmento</h2><div id="prog-seg"></div></div>
-      <div class="card"><h2>Avanço por disciplina</h2><div id="prog-tipo"></div></div>
+    <div class="grid two" style="margin-top:12px">
+      <div class="card"><h2>Avanço por segmento e disciplina</h2><div class="scroll" id="prog-seg"></div></div>
       <div class="card"><h2>Avanço por etapa</h2><div id="prog-etapa"></div></div>
     </div>
-    <div class="card" style="margin-top:12px"><h2>Produtividade por etapa</h2><div class="scroll" id="produt"></div></div>
   </section>
 
   <!-- PROGRAMAÇÃO SEMANAL -->
   <section id="tab-semana" class="tab">
+    <div class="seg-group plan-modo"><button data-ir="semana" class="on">Programação semanal</button><button data-ir="sim">Simulação</button></div>
     <div class="filters seg-tabs">
       <div class="seg-group" id="s-area"><button data-v="" class="on">Toda a laje</button><button data-v="conv">Laje convencional</button><button data-v="exp">Expansão da laje</button></div>
       <div class="seg-group" id="s-disc"><button data-v="" class="on">Todas as estacas</button><button data-v="RAIZ">Estaca raiz</button><button data-v="1016">Ø1016</button><button data-v="1219">Ø1219</button></div>
@@ -118,6 +116,7 @@
 
   <!-- SIMULAÇÃO -->
   <section id="tab-sim" class="tab">
+    <div class="seg-group plan-modo"><button data-ir="semana">Programação semanal</button><button data-ir="sim" class="on">Simulação</button></div>
     <div class="filters seg-tabs">
       <div class="seg-group" id="sim-area"><button data-v="" class="on">Toda a laje</button><button data-v="conv">Laje convencional</button><button data-v="exp">Expansão da laje</button></div>
       <div class="seg-group" id="sim-disc"><button data-v="" class="on">Todas as estacas</button><button data-v="RAIZ">Estaca raiz</button><button data-v="1016">Ø1016</button><button data-v="1219">Ø1219</button></div>
@@ -172,24 +171,6 @@
   </section>
 
   <!-- 3D -->
-  <section id="tab-v3d" class="tab">
-    <div class="filters">
-      <label class="muted">Segmento <select id="d3-seg" class="sel-seg"></select></label>
-      <label class="muted">Cor <select id="d3-cor"><option value="status">Por status</option><option value="tipo">Por tipo</option></select></label>
-      <label class="muted">Exagero vertical <select id="d3-exag"><option value="1">1×</option><option value="2">2×</option><option value="0.5">0,5×</option></select></label>
-      <label class="muted"><input type="checkbox" id="d3-agua" checked> Nível d'água (EL. 0,00)</label>
-      <label class="muted"><input type="checkbox" id="d3-folh"> Topo do folhelho (EL. −19,90)</label>
-      <button class="btn sec sm" id="d3-top">Vista de cima</button>
-      <button class="btn sec sm" id="d3-iso">Vista 3D</button>
-    </div>
-    <div id="v3d-wrap">
-      <div id="v3d-tip"></div>
-      <div id="v3d-legend"></div>
-      <div id="v3d-help">Arrastar: girar · Botão direito / Shift+arrastar: mover · Roda ou pinça: zoom · Clique na estaca: abrir</div>
-      <div id="v3d-msg">Não foi possível carregar o 3D (é necessário internet na primeira abertura para baixar a biblioteca Three.js).</div>
-    </div>
-  </section>
-
   <!-- ESTACAS -->
   <section id="tab-estacas" class="tab">
     <div class="card">
@@ -231,6 +212,7 @@
 
   <!-- APONTAMENTOS -->
   <section id="tab-lanc" class="tab">
+    <div class="card" style="margin-bottom:12px"><h2>Produtividade por etapa</h2><div class="scroll" id="produt"></div></div>
     <div class="card">
       <div class="filters">
         <label class="muted">De <input type="date" id="l-de"></label>
@@ -244,29 +226,31 @@
 
   <!-- DADOS -->
   <section id="tab-dados" class="tab">
-    <div class="info" id="fb-status">Os dados ficam no <b>Firebase</b> (projeto otws-csd), os mesmos para todos e atualizados ao vivo. Só quem tem acesso de edição lança apontamentos e importa arquivos.</div>
     <div class="data-actions">
       <div class="card"><h2>Exportar para Power BI</h2>
         <p>Gera um Excel com as tabelas <b>dEstacas</b>, <b>fApontamentos</b>, <b>dEtapas</b>, <b>dCalendario</b>, <b>dCronograma</b>, <b>fItensGrupo</b>, <b>fBlocosRaiz</b> e <b>fCurvas</b> (baseline × tendência × realizado, ponderado pelos pesos do cronograma), prontas para o Power BI.</p>
         <button class="btn" id="b-xlsx">Exportar Excel (.xlsx)</button>
       </div>
-      <div class="card so-cron"><h2>Backup</h2>
-        <p>Baixa uma cópia de todos os dados (cadastro, apontamentos, blocos e planos) num arquivo JSON. <span class="so-editor">Restaurar grava o arquivo no Firebase e <b>substitui os dados de todos</b>.</span></p>
+      <div class="card"><h2>Backup</h2>
+        <p>Baixa uma cópia de todos os dados (cadastro, apontamentos, blocos e planos) num arquivo JSON.</p>
         <button class="btn" id="b-bkp">Baixar backup</button>
-        <button class="btn sec so-editor" id="b-rest">Restaurar backup no Firebase</button>
-        <input type="file" id="i-rest" accept=".json" hidden>
       </div>
-      <div class="card so-editor"><h2>Importar / atualizar estacas (CSV)</h2>
+      <div class="card"><h2>Resumo</h2><div id="resumo-dados" class="muted"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ADMINISTRAÇÃO (só o administrador) -->
+  <section id="tab-admin" class="tab">
+    <div class="info" id="fb-status">Os dados ficam no <b>Firebase</b> (projeto otws-csd), os mesmos para todos e atualizados ao vivo. O que se faz aqui vale para todos.</div>
+    <div class="data-actions">
+      <div class="card"><h2>Importar / atualizar estacas (CSV)</h2>
         <p>Use quando o projeto de um segmento for revisado. Mesmo formato de <code>dados/estacas_todos_segmentos.csv</code> (separador <b>;</b>). Estacas com o mesmo segmento + nome são atualizadas sem perder apontamentos. Ao importar um segmento, você pode remover as estacas do básico que não existirem no novo arquivo.</p>
         <button class="btn sec" id="b-csv">Importar CSV</button>
         <input type="file" id="i-csv" accept=".csv,.txt" hidden>
       </div>
-      <div class="card so-editor"><h2>Cronograma</h2>
-        <p>Datas, pesos e curvas vêm do P6 publicado pelo <b>Painel Gerencial</b> a cada semana (aba Fechar semana). As atividades são reconhecidas pelo ID; tendências, previstos, programação semanal, simulação e ordem de execução seguem o cronograma publicado.</p>
-        <p id="crono-info" style="margin-top:8px"></p>
-      </div>
-      <div class="card so-editor"><h2>Plano de ação das estacas raiz</h2>
-        <p>Usado na aba Programação semanal. Importe a planilha do plano (modelo "sequ raiz": colunas <b>Estaca</b> / <b>Data</b> / <b>Comentários</b>, uma por equipamento). Substitui o plano atual; os apontamentos não mudam.</p>
+      <div class="card"><h2>Plano de ação das estacas raiz</h2>
+        <p>Usado no Planejamento (Programação semanal e Simulação). Importe a planilha do plano (modelo "sequ raiz": colunas <b>Estaca</b> / <b>Data</b> / <b>Comentários</b>, uma por equipamento). Substitui o plano atual; os apontamentos não mudam.</p>
         <button class="btn sec" id="b-plano">Importar plano (.xlsx)</button>
         <input type="file" id="i-plano" accept=".xlsx,.xls" hidden>
         <p id="plano-info" style="margin-top:8px"></p>
@@ -287,9 +271,16 @@
           <p id="eq-massa-info" class="muted" style="margin-top:6px"></p>
         </details>
       </div>
-      <div class="card"><h2>Resumo</h2><div id="resumo-dados" class="muted"></div>
+      <div class="card"><h2>Cronograma</h2>
+        <p>Datas, pesos e curvas vêm do P6 publicado pelo <b>Painel Gerencial</b> a cada semana (aba Fechar semana). As atividades são reconhecidas pelo ID; tendências, previstos, programação semanal, simulação e ordem de execução seguem o cronograma publicado.</p>
+        <p id="crono-info" style="margin-top:8px"></p>
       </div>
-      <div class="card so-editor"><h2>Cronograma base (Firebase)</h2>
+      <div class="card"><h2>Restaurar backup</h2>
+        <p>Grava um arquivo de backup (JSON) no Firebase e <b>substitui os dados de todos</b>: cadastro, apontamentos, blocos e planos.</p>
+        <button class="btn sec" id="b-rest">Restaurar backup no Firebase</button>
+        <input type="file" id="i-rest" accept=".json" hidden>
+      </div>
+      <div class="card"><h2>Cronograma base (Firebase)</h2>
         <p>Associação estaca × atividades do cronograma, com pesos e datas (gerada a partir do extrato do P6). Fica restrita a quem vê o cronograma; o público recebe só um resumo sem nomes nem tendência. Use para a carga inicial ou quando a associação for refeita: arquivo <code>cronograma_base_estacas.json</code>.</p>
         <button class="btn sec" id="b-crono-base">Publicar cronograma base (.json)</button>
         <input type="file" id="i-crono-base" accept=".json" hidden>
@@ -321,6 +312,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.20e"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.21a"></script>
 </body>
 </html>

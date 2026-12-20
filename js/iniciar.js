@@ -1,9 +1,10 @@
 /* Carregador da página (index.html).
    1. lê a sessão de login (mesma conta e mesma lista de acessos do Controle de Dragagem);
-   2. pelo papel escolhe o modo:
-        leitura     qualquer um (sem login ou sem acesso): Painel, 3D, Estacas, Apontamentos, relatório
-        cronograma  + Programação semanal, Simulação, planos e a tendência do cronograma
-        edicao      tudo e grava (editor e admin)
+   2. pelo perfil escolhe o modo:
+        leitura     público (sem login ou sem acesso): Painel e relatório, sem a tendência
+        campo       + Estacas, Apontamentos e Armação; lança apontamentos, interferências, blocos e tramos
+        cronograma  gestão: vê tudo (tendência, planejamento, observações), sem gravar
+        edicao      administrador: tudo e grava
    3. lê os dados do Firebase (controles/estacas) — a parte restrita só para quem pode —, carrega o app
       e passa a receber ao vivo o que os outros lançarem.
    O modo só decide o que aparece: as regras do Firestore recusam no servidor qualquer leitura ou gravação
@@ -37,25 +38,23 @@ const erroNaTela = (msg) => {
 
 // administrador vendo o app como outro perfil (só nesta aba do navegador): o modo, o que é lido e o que pode
 // ser gravado seguem o perfil escolhido; "publico" = como quem não entrou
-const VER_COMO = ["editor", "gerente", "cronograma", "producao", "publico"];
+const VER_COMO = ["gestao", "campo", "publico"];
 async function iniciar() {
   let ses = await lerSessao();
   let verComo = null; try { verComo = sessionStorage.getItem("estacas.verComo"); } catch (e) {}
   if (ses.papel === "admin" && VER_COMO.includes(verComo)) ses = { ...ses, papelReal: "admin", verComo, papel: verComo === "publico" ? null : verComo };
-  const edicao = ses.papel === "admin" || ses.papel === "editor", verCron = edicao || ses.papel === "cronograma" || ses.papel === "gerente";
-  document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : "leitura";
-  // produção: vê como o público e grava só a produção de campo (tramos de armação)
-  const producao = ses.papel === "producao";
-  if (producao) document.body.dataset.producao = "1";
+  // papel já normalizado em firebase/conta.js (os nomes antigos viram admin, gestao ou campo)
+  const edicao = ses.papel === "admin", verCron = edicao || ses.papel === "gestao", campo = ses.papel === "campo";
+  document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : campo ? "campo" : "leitura";
   window.SESSAO = ses;
 
   aviso("Carregando dados do Firebase…");
   const E = await import("../firebase/estacas.js");
   let aoMudar = null;
-  const dados = await E.vigiar({ cronograma: verCron }, (parte, d) => aoMudar?.(parte, d));
+  const dados = await E.vigiar({ cronograma: verCron, interno: !!ses.papel }, (parte, d) => aoMudar?.(parte, d));
   window.FB_DADOS = dados;
   window.FB = { E, edicao, verCron };
-  if (edicao || producao) window.FB_SYNC = E.criarSync(dados.estado, { soProducao: !edicao });
+  if (edicao || campo) window.FB_SYNC = E.criarSync(dados.estado, { nivel: edicao ? "admin" : "campo" });
 
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/dados/fundo.js"));
@@ -65,7 +64,7 @@ async function iniciar() {
 
   // alguém gravou no banco: atualiza a tela sem recarregar
   aoMudar = (parte, d) => {
-    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], campo: ["blocos", "itensGrupo", "interferencias", "equipamentos", "armacao", "campoEm"],
+    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], interno: ["apontamentos", "interferencias"], campo: ["blocos", "itensGrupo", "interferencias", "equipamentos", "armacao", "campoEm"],
       planos: ["plano", "planoAtaque"], cronograma: ["cronoExtrato"] }[parte];
     if (!mapa) return;                     // resumo do controle: só muda com o cronograma (recarregar)
     const novo = {};

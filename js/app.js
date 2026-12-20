@@ -4,8 +4,10 @@
 const FBD = window.FB_DADOS || {};
 // modo de acesso (definido em js/iniciar.js pelo papel do usuário; quem barra de verdade são as regras do Firestore)
 const MODO = document.body.dataset.modo || "leitura";
-const EDITOR = MODO === "edicao";          // lança, edita e importa
-const VE_CRON = MODO !== "leitura";        // vê a tendência, os planos, a programação semanal e a simulação
+const EDITOR = MODO === "edicao";          // administrador: edita tudo (cadastro, planos, equipamentos, backup)
+const VE_CRON = EDITOR || MODO === "cronograma";   // gestão: vê a tendência e o planejamento
+const CAMPO = EDITOR || MODO === "campo";  // lança apontamentos, interferências, blocos e a armação
+const INTERNO = MODO !== "leitura";        // qualquer perfil com login: vê observações e equipe
 /* ===================== CONFIGURAÇÃO ===================== */
 // Etapas de execução por tipo de estaca. Edite aqui se a sequência da obra for diferente.
 // medida: 'cota' (registra cota atingida -> metros), 'volume' (m³), 'nenhuma'
@@ -394,13 +396,17 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
 
 /* ===================== NAVEGAÇÃO ===================== */
 let abaAtual = "painel";
-$("#nav").addEventListener("click", ev=>{
-  const b = ev.target.closest("button"); if(!b) return;
-  abaAtual = b.dataset.tab;
-  document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on", x===b));
+// Planejamento = Programação semanal + Simulação (alternância no topo das duas seções)
+function irAba(nome){
+  abaAtual = nome;
+  const grupo = ["semana","sim"].includes(nome) ? "plan" : null;
+  document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on", x.dataset.tab===nome || (!!grupo && x.dataset.grupo===grupo)));
+  document.querySelectorAll(".plan-modo button").forEach(x=>x.classList.toggle("on", x.dataset.ir===nome));
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.id==="tab-"+abaAtual));
   render();
-});
+}
+$("#nav").addEventListener("click", ev=>{ const b = ev.target.closest("button"); if (b) irAba(b.dataset.tab); });
+document.querySelectorAll(".plan-modo").forEach(g=>g.addEventListener("click", ev=>{ const b = ev.target.closest("[data-ir]"); if (b) irAba(b.dataset.ir); }));
 
 /* ===================== RENDER ===================== */
 let C;
@@ -420,7 +426,6 @@ $("#btnTema").onclick = () => {
   const el = document.documentElement, escuro = el.dataset.theme ? el.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   el.dataset.theme = escuro ? "light" : "dark";
   try { localStorage.setItem("dragagem.tema", el.dataset.theme); } catch(e){}
-  if (V3D.ok) { V3D.fundoDoTema(); V3D.sujo = true; if (abaAtual==="v3d") V3D.mostrar(); }
 };
 function render(){
   C = calcular();
@@ -428,7 +433,6 @@ function render(){
   renderFonte(); renderPainel(); renderEstacas(); renderBlocos(); renderItens(); renderLanc(); renderDados(); renderArm();
   if (abaAtual==="semana") renderSemana();
   if (abaAtual==="sim") renderSim(); else pararSim();
-  if (abaAtual==="v3d") V3D.mostrar(); else V3D.sujo = true;
 }
 function preencherSegmentos(){
   const segs = segmentos();
@@ -499,30 +503,27 @@ function renderPainel(){
   const apsF = S.apontamentos.filter(a=>ids.has(a.estacaId) && !C.statusEst[a.estacaId]?.intAtiva);
   const dias = new Set(apsF.map(a=>a.data)).size;
   const mTot = apsF.reduce((s,a)=>s+(C.res[a.id]?.metros>0?C.res[a.id].metros:0),0);
+  // estacas concluídas é o número principal; o avanço físico ponderado só anda no arrasamento (metálicas) e no
+  // bloco (raiz), então fica como número secundário, com a explicação na dica
   $("#kpis").innerHTML = [
-    ["Estacas concluídas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% das estacas<br>Previstas até hoje: <b>${prevN}</b> (${dif(ok - prevN, 0, "")})`],
-    ["Em execução", run, intf ? `<span style="color:${COR_INTERF};font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span>` : "com etapas iniciadas"],
-    ["Não iniciadas", tot-ok-run-intf, `${fmt((tot-ok-run-intf)/(tot||1)*100,1)}% das estacas`],
-    ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelos pesos do cronograma"],
-    ["Metros executados", fmt(mTot,1)+" m", "camisa + escavação + pino"],
-    ["Dias com produção", dias, ""]
-  ].map(([l,v,s])=>`<div class="card kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="l">${s}</div></div>`).join("");
+    ["Estacas concluídas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% · previstas até hoje: <b>${prevN}</b> (${dif(ok - prevN, 0, "")})`],
+    ["Em execução", run, (intf ? `<span style="color:${COR_INTERF};font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span> · ` : "") + `${tot-ok-run-intf} não iniciadas`],
+    ["Metros executados", fmt(mTot,1)+" m", `${dias} dia${dias===1?"":"s"} com produção`],
+    ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelo cronograma", "sec", "Pesos do P6: nas metálicas o avanço só conta no arrasamento; nas raiz, no bloco. Por isso fica abaixo da contagem de estacas."]
+  ].map(([l,v,s,c,dica])=>`<div class="card kpi"${dica ? ` title="${esc(dica)}"` : ""}><div class="l">${l}${dica ? " ⓘ" : ""}</div><div class="v ${c||""}">${v}</div><div class="l">${s}</div></div>`).join("");
 
-  const barra = (o,r,t) => `<div class="bar"><i style="width:${o/t*100}%;background:var(--ok)"></i><i style="width:${r/t*100}%;background:var(--run)"></i></div>`;
   const contar = es => [es.filter(e=>C.statusEst[e.id].status==="Concluída").length, es.filter(e=>C.statusEst[e.id].status==="Em execução").length];
-  // barra: avanço físico ponderado pelos pesos do cronograma; texto: contagem de estacas
-  const linhaProg = (rot, es) => { const [o,r] = contar(es);
-    const av = avancoPond(es);
-    return `<div class="row-prog"><div class="t"><span>${rot}</span><span><b>${fmt(av*100,2)}%</b> · ${o} / ${es.length} concluídas · ${r} em execução</span></div>${barra(av, 0, 1)}</div>`; };
 
+  // uma tabela só: segmentos, depois disciplinas, e o total do recorte
+  const linhaAv = (rot, es, cls) => { const [o,r] = contar(es), av = avancoPond(es);
+    return `<tr${cls ? ` class="${cls}"` : ""}><td>${rot}</td><td class="num">${o} / ${es.length}<span class="mini"><i style="width:${o/(es.length||1)*100}%"></i></span></td><td class="num">${r}</td><td class="num">${fmt(av*100,2)}%</td></tr>`; };
   const segs = [...new Set(lista.map(e=>e.segmento))].sort(ordSeg);
-  $("#prog-seg").innerHTML = segs.map(sg=>linhaProg(`<b>${esc(nomeSegmento(sg))}</b>`, lista.filter(e=>e.segmento===sg))).join("") || '<p class="muted">Nenhuma estaca no recorte.</p>';
-
   const grupos = [["RAIZ","Estaca raiz Ø410","var(--raiz)"],["1016","Metálica Ø1016","var(--m1016)"],["1219","Metálica Ø1219","var(--m1219)"]];
-  $("#prog-tipo").innerHTML = grupos.map(([k,n,cor])=>{
-    const es = lista.filter(e=>tipoChave(e)===k); if(!es.length) return "";
-    return linhaProg(`<span class="tipo-dot" style="background:${cor}"></span>${n}`, es);
-  }).join("") || '<p class="muted">Nenhuma estaca no recorte.</p>';
+  $("#prog-seg").innerHTML = lista.length ? `<table class="t-av"><thead><tr><th></th><th class="num">Concluídas</th><th class="num">Em execução</th><th class="num" title="Ponderado pelos pesos do cronograma">Avanço físico</th></tr></thead><tbody>
+    <tr class="grp"><td colspan="4">Por segmento</td></tr>${segs.map(sg=>linhaAv(esc(nomeSegmento(sg)), lista.filter(e=>e.segmento===sg))).join("")}
+    <tr class="grp"><td colspan="4">Por disciplina</td></tr>${grupos.map(([k,n,cor])=>{ const es = lista.filter(e=>tipoChave(e)===k);
+      return es.length ? linhaAv(`<span class="tipo-dot" style="background:${cor}"></span>${n}`, es) : ""; }).join("")}
+    ${linhaAv("Total do recorte", lista, "tot")}</tbody></table>` : '<p class="muted">Nenhuma estaca no recorte.</p>';
 
   let h = "";
   for (const tipo of ["RAIZ","METALICA"]){
@@ -1049,7 +1050,7 @@ function renderEstacas(){
       <td>${p?`${fmtData(p.exBl[0])} – ${fmtData(p.exBl[1])}`:""}</td>${VE_CRON ? `<td>${p?`${fmtData(p.exTd[0])} – ${fmtData(p.exTd[1])}`:""}</td>` : ""}<td>${fmtData(s.ultima)}</td></tr>`; }).join("")
   }</tbody>`;
 }
-const inpBloco = (b, et, min, hab) => `<input type="date" data-bloco="${esc(b.chave)}" data-et="${et}" value="${esc(S.blocos[b.chave]?.[et] || "")}" ${min ? `min="${min}"` : ""} ${hab && EDITOR ? "" : "disabled"}>`;
+const inpBloco = (b, et, min, hab) => `<input type="date" data-bloco="${esc(b.chave)}" data-et="${et}" value="${esc(S.blocos[b.chave]?.[et] || "")}" ${min ? `min="${min}"` : ""} ${hab && CAMPO ? "" : "disabled"}>`;
 function renderBlocos(){
   const fsg = $("#f-seg").value;
   const lista = Object.values(C.blocos).filter(b=>!fsg || b.segmento===fsg).sort((a, b)=>ordSeg(a.segmento, b.segmento) || ordSeg(a.nome, b.nome));
@@ -1114,7 +1115,7 @@ function linhaApont(a, comEstaca){
     <td>${esc(a.hi||"")}–${esc(a.hf||"")}</td><td class="num">${fmt(r.horas,2)}</td><td class="num">${fmt(r.cotaIni)}</td><td class="num">${fmt(a.cota)}</td><td class="num">${fmt(r.metros)}</td>
     <td class="num">${fmt(r.prod)}</td><td class="num">${fmt(a.volume)}</td><td>${esc(nomeEquip(a))}</td><td>${esc(a.equipe||"")}</td><td>${a.concluida?"✔":""}</td>
     <td style="white-space:normal;min-width:140px">${esc(a.obs||"")}</td>
-    <td>${EDITOR ? `<button class="btn sec sm" data-edit="${a.id}">Editar</button> <button class="btn danger sm" data-del="${a.id}">Excluir</button>` : ""}</td></tr>`;
+    <td>${CAMPO ? `<button class="btn sec sm" data-edit="${a.id}">Editar</button> <button class="btn danger sm" data-del="${a.id}">Excluir</button>` : ""}</td></tr>`;
 }
 const cabApont = comEstaca => `<thead><tr><th>Data</th>${comEstaca?"<th>Estaca</th>":""}<th>Etapa</th><th>Horário</th><th class="num">Horas</th><th class="num">Cota ini.</th><th class="num">Cota fim</th><th class="num">Metros</th><th class="num">m/h</th><th class="num">Vol. m³</th><th>Equipamento</th><th>Equipe</th><th>Concl.</th><th>Obs.</th><th></th></tr></thead>`;
 
@@ -1125,7 +1126,7 @@ function renderLanc(){
     return (!de || a.data>=de) && (!ate || a.data<=ate) && (!q || [e?.estaca, e?.segmento, nomeEquip(a), a.equipe, a.obs, nomeEtapa(a.etapa)].join(" ").toLowerCase().includes(q));
   }).sort((x,y)=>(y.data+(y.hi||"")).localeCompare(x.data+(x.hi||"")));
   $("#l-count").textContent = `${lista.length} apontamentos`;
-  $("#t-lanc").innerHTML = cabApont(true) + `<tbody>${lista.map(a=>linhaApont(a,true)).join("") || '<tr><td colspan="15" class="muted">Nenhum apontamento. Abra uma estaca (aba Estacas, planta ou 3D) para lançar.</td></tr>'}</tbody>`;
+  $("#t-lanc").innerHTML = cabApont(true) + `<tbody>${lista.map(a=>linhaApont(a,true)).join("") || '<tr><td colspan="15" class="muted">Nenhum apontamento. Toque numa estaca da planta ou da aba Estacas para lançar.</td></tr>'}</tbody>`;
 }
 ["#l-de","#l-ate","#l-busca"].forEach(s=>$(s).addEventListener("input", renderLanc));
 document.addEventListener("click", ev=>{
@@ -1250,8 +1251,8 @@ $("#sem-det").addEventListener("click", ev=>{ const c = ev.target.closest("[data
 /* ===================== DETALHE / FORMULÁRIO ===================== */
 // clique numa estaca (planta, listas, 3D): vista explodida para todos; a ficha de apontamentos abre pelo botão dela
 function abrirEstaca(id){ VX.abrir(id); }
-function abrirFicha(id, editar){
-  if (!VE_CRON){ VX.abrir(id); return; }   // sem acesso: só a vista explodida
+function abrirFicha(id, editar, lancar){
+  if (!INTERNO){ VX.abrir(id); return; }   // público: só a vista explodida
   C = calcular();
   const e = estacaPorId(id); if(!e) return;
   const s = C.statusEst[id];
@@ -1274,7 +1275,7 @@ function abrirFicha(id, editar){
   if (eqAtual.startsWith("txt:")) eqOpts.push([eqAtual, eqAtual.slice(4) + " (sem cadastro)"]);
   $("#dlg-t").innerHTML = `${esc(e.estaca)} <span class="muted" style="font-weight:400">· ${tipoNome(e)} · Segmento ${esc(nomeSegmento(e.segmento))} · ${esc(e.bloco_eixo)}</span>`;
   const sp = (l,v) => `<div><span>${l}</span>${v}</div>`;
-  const semForm = !EDITOR || (!editar && !livres.length);
+  const semForm = !CAMPO || (!editar && !livres.length);
   $("#dlg-b").innerHTML = `
     <div style="text-align:right;margin:-4px 0 8px"><button type="button" class="btn sec sm" id="ficha-vx">Vista explodida 3D</button></div>
     <div class="specs">
@@ -1298,16 +1299,16 @@ function abrirFicha(id, editar){
     ${(()=>{ const at = s.intAtiva, enc = s.ints.filter(i=>i.fim); let h = "";
       if (at) h += `<div class="info interf"><b>Interferência desde ${fmtData(at.data)}</b>${at.obs ? ` – ${esc(at.obs)}` : ""}<br>
         <span class="muted">Estaca em pausa: aparece em vermelho e fica fora da produção. O próximo apontamento lançado nela encerra a interferência.</span>
-        ${EDITOR ? `<br><button type="button" class="btn sec sm" id="int-rem" style="margin-top:6px">Remover (lançada por engano)</button>` : ""}</div>`;
+        ${CAMPO ? `<br><button type="button" class="btn sec sm" id="int-rem" style="margin-top:6px">Remover (lançada por engano)</button>` : ""}</div>`;
       if (enc.length) h += `<div class="muted" style="font-size:12px;margin:4px 0 8px">Interferências encerradas: ${enc.map(i=>`${fmtData(i.data)} a ${fmtData(i.fim)}${i.obs ? ` (${esc(i.obs)})` : ""}`).join(" · ")}</div>`;
-      if (EDITOR && !at && s.status!=="Concluída") h += `<details class="int-nova"><summary>Registrar interferência</summary>
+      if (CAMPO && !at && s.status!=="Concluída") h += `<details class="int-nova"><summary>Registrar interferência</summary>
         <form id="frm-int" class="form"><label>Data da ocorrência<input type="date" name="data" value="${hoje()}" required></label>
         <label class="full">O que foi encontrado<input name="obs" placeholder="ex.: obstrução a −8 m; equipe passou para a próxima estaca"></label>
         <div class="actions"><button class="btn bad" type="submit">Registrar interferência</button></div></form></details>`;
       return h; })()}
     <h3 style="font-size:14px;margin:6px 0">Apontamentos</h3>
     <div style="overflow:auto"><table>${cabApont(false)}<tbody>${aps.map(x=>linhaApont(x,false)).join("") || '<tr><td colspan="14" class="muted">Nenhum apontamento ainda.</td></tr>'}</tbody></table></div>
-    ${semForm && EDITOR ? '<div class="info" style="margin-top:14px"><b>Todas as etapas desta estaca estão concluídas.</b> Para corrigir algo, use Editar no apontamento correspondente.</div>' : ""}
+    ${semForm && CAMPO ? '<div class="info" style="margin-top:14px"><b>Todas as etapas desta estaca estão concluídas.</b> Para corrigir algo, use Editar no apontamento correspondente.</div>' : ""}
     <h3 style="font-size:14px;margin:14px 0 0;${semForm?"display:none":""}">${editar?"Editar apontamento":"Novo apontamento"}</h3>
     <form class="form" id="frm" style="${semForm?"display:none":""}">
       <label>Etapa<select name="etapa">${ets.map(t=>`<option value="${t.id}" ${t.id===a.etapa?"selected":""} ${bloqueada(t.id)?"disabled":""}>${t.id} – ${esc(t.nome)}${bloqueada(t.id)?" (concluída)":""}</option>`).join("")}</select></label>
@@ -1321,6 +1322,12 @@ function abrirFicha(id, editar){
       <label>Equipe / encarregado<input name="equipe" list="dl-equipe" value="${esc(a.equipe ?? (editar?"":ultimoEquip?.equipe||""))}"></label>
       <label class="full">Observações / ocorrências<textarea name="obs" rows="2">${esc(a.obs||"")}</textarea></label>
       <label class="chk full"><input type="checkbox" name="concluida" ${a.concluida?"checked":""}> Etapa concluída nesta estaca</label>
+      ${editar ? "" : (()=>{ // contraventamento é feito por conjunto de camisas: o mesmo apontamento vale para as vizinhas marcadas
+        const p0 = {x: e.coord_E, y: e.coord_S};
+        const viz = S.estacas.filter(x=>x.id!==id && x.tipo==="METALICA" && x.segmento===e.segmento && x.coord_E!=null && !C.statusEst[x.id]?.concl.has("MC"))
+          .map(x=>({x, d: Math.hypot(x.coord_E - p0.x, x.coord_S - p0.y)})).filter(v=>v.d < 13).sort((a, b)=>a.d - b.d).slice(0, 8);
+        return viz.length ? `<div class="full conj" data-m="conj"><span class="muted">Contraventamento feito em conjunto: lançar também nas vizinhas</span>
+          <div class="conj-l">${viz.map(v=>`<label class="chk"><input type="checkbox" name="conj" value="${esc(v.x.id)}"> ${esc(v.x.estaca)} <small class="muted">${fmt(v.d, 1)} m</small></label>`).join("")}</div></div>` : ""; })()}
       <div class="full muted" id="frm-info" style="font-size:12px"></div>
       <div class="actions">${editar?'<button type="button" class="btn sec" id="frm-cancel">Cancelar edição</button>':""}<button class="btn" type="submit">${editar?"Salvar alterações":"Lançar apontamento"}</button></div>
     </form>
@@ -1329,7 +1336,7 @@ function abrirFicha(id, editar){
   const frm = $("#frm");
   const ajusta = () => {
     const et = ets.find(t=>t.id===frm.etapa.value);
-    frm.querySelectorAll("[data-m]").forEach(l=>l.style.display = l.dataset.m===et.medida ? "" : "none");
+    frm.querySelectorAll("[data-m]").forEach(l=>l.style.display = l.dataset.m===et.medida || (l.dataset.m==="conj" && et.id==="MC") ? "" : "none");
     let info = "";
     if (et.medida==="cota") info = `Cota de projeto para esta etapa: EL. ${fmt(e[et.alvo])} m. Metros = cota inicial − cota atingida (cota inicial automática: ${et.ref==="arrasamento"?"arrasamento ou última cota lançada":"pé real da camisa ou última cota lançada"}).`;
     if (et.medida==="volume") info = `Volume de projeto: ${fmt(e.vol_total)} m³.`;
@@ -1370,9 +1377,14 @@ function abrirFicha(id, editar){
         && !confirm("Ao desmarcar a conclusão, os apontamentos posteriores desta etapa voltam a ser contabilizados. Continuar?")) return;
     if (et.medida==="cota" && reg.cota!=null && reg.cota > (e.cota_arrasamento_m ?? 99)) { if(!confirm("A cota atingida está acima da cota de arrasamento. Confirmar mesmo assim?")) return; }
     if (editar) S.apontamentos[S.apontamentos.findIndex(x=>x.id===editar.id)] = reg; else S.apontamentos.push(reg);
-    salvar(); render(); abrirFicha(id); toast(editar ? "Apontamento atualizado" : s.intAtiva && reg.data >= s.intAtiva.data ? "Apontamento lançado · interferência encerrada" : "Apontamento lançado");
+    const conj = et.id==="MC" && !editar ? f.getAll("conj") : [];
+    for (const vid of conj) S.apontamentos.push({...reg, id: uid(), estacaId: vid});
+    const nomes = conj.map(v=>estacaPorId(v)?.estaca).join(", ");
+    salvar(); render(); abrirFicha(id); toast(editar ? "Apontamento atualizado" : conj.length ? `Contraventamento lançado em ${e.estaca} e ${nomes}` : s.intAtiva && reg.data >= s.intAtiva.data ? "Apontamento lançado · interferência encerrada" : "Apontamento lançado");
   };
   if (!$("#dlg").open) $("#dlg").showModal();
+  // vindo do botão "Lançar apontamento" da vista: vai direto ao formulário, já na próxima etapa
+  if (lancar && !semForm) requestAnimationFrame(()=>{ frm.scrollIntoView({block:"start", behavior:"smooth"}); frm.querySelector("[name=data]")?.focus({preventScroll:true}); });
 }
 $("#dlg-x").onclick = () => $("#dlg").close();
 
@@ -1381,9 +1393,9 @@ $("#dlg-x").onclick = () => $("#dlg").close();
 // A produção aponta, estaca por estaca, cada tramo montado e a espera dele (S.armacao: {estacaId: {t: [{m, e}]}},
 // m = data da montagem, e = data da espera).
 // Só quem tem o papel "produção" ou edita vê e lança (por enquanto).
-const PRODUCAO = EDITOR || document.body.dataset.producao === "1";
+const PRODUCAO = CAMPO;   // aponta os tramos de armação
 // quem vê a planta pintada pela armação e o resumo do Painel: produção, editores e gerentes
-const VE_ARM = PRODUCAO || window.SESSAO?.papel === "gerente";
+const VE_ARM = INTERNO;
 if (VE_ARM) document.body.dataset.vearm = "1";
 // tramos de projeto (m, de cima para baixo) lidos dos desenhos de armação; as demais estacas são estimadas
 const TRAMOS_PROJ = [
@@ -1480,7 +1492,7 @@ const VX = {
     const dC = e.diametro_mm/1000, dP = (DIAM_PINO[e.diametro_mm] || e.diametro_mm*0.85)/1000;
     // extensão de projeto de cada peça (cotas reais quando já medidas) e diâmetro relativo à camisa
     const ext = {R1:[arr, peC, 1, "tubo"], R2:[peC, peP, dP/dC], R3:[arr, peP, 0.62, "espiral"], R4:[arr, peP, 0.8],
-      M1:[arr, peC, 1, "tubo"], MC:[arr, arr-1.2, 1.25, "anel"], M2:[arr, peC, 0.93, "solo"], M3:[peC, peP, dP/dC],
+      M1:[arr, peC, 1, "tubo"], MC:[arr, arr-0.8, 1, "vigas"], M2:[arr, peC, 0.93, "solo"], M3:[peC, peP, dP/dC],
       M4:[arr, peP, 0.7, "espiral"], M5:[arr, peP, 0.86], MA:[arr+0.15, arr-0.25, 1.05, "anel"]};
     return ets.map(t=>{
       const [topo, base, k, forma] = ext[t.id];
@@ -1521,7 +1533,7 @@ const VX = {
         ${s.curaFim ? `<span>Cura ${s.curado ? "concluída em" : "até"} <b>${fmtData(s.curaFim)}</b></span>` : ""}
         ${s.intAtiva ? `<span class="neg">Interferência desde <b>${fmtData(s.intAtiva.data)}</b></span>` : ""}
         ${b ? `<span>Bloco ${esc(b.nome)}: <b>${esc(b.status)}</b></span>` : ""}
-        <span class="vx-acoes">${b ? `<button type="button" class="btn sec sm" id="vx-bloco">Ver bloco ${esc(b.nome)}</button>` : ""}<button type="button" class="btn sec sm" id="vx-exp">Montar</button>${VE_CRON ? `<button type="button" class="btn sm" id="vx-ficha">Abrir ficha</button>` : ""}</span></div>
+        <span class="vx-acoes">${b ? `<button type="button" class="btn sec sm" id="vx-bloco">Ver bloco ${esc(b.nome)}</button>` : ""}<button type="button" class="btn sec sm" id="vx-exp">Montar</button>${INTERNO ? `<button type="button" class="btn sm" id="vx-ficha">${CAMPO ? "Lançar apontamento" : "Ver apontamentos"}</button>` : ""}</span></div>
       <div class="vx-wrap" id="vx-wrap"><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Arraste para girar · role ou use dois dedos para aproximar · diâmetros ampliados para leitura; comprimentos e cotas reais.</div>
       <div style="overflow:auto"><table class="vx-tab"><thead><tr><th>Etapa</th><th>Situação</th><th>Executado / projeto</th><th>Equipamento</th></tr></thead><tbody>
@@ -1537,7 +1549,7 @@ const VX = {
       <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc(e.documento || "")}</div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
-    if (VE_CRON) $("#vx-ficha").onclick = () => abrirFicha(id);
+    if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id, null, CAMPO);
     if (b) $("#vx-bloco").onclick = () => this.abrirBloco(s.bloco);
     const ed = $("#vx-arm-ed"); if (ed) ed.onclick = () => { this.armEditar = !this.armEditar; this.abrir(id, true); };
     $("#dlg-b").querySelectorAll(".vx-arm .tb[data-k]").forEach(b=>b.onclick = () => {
@@ -1565,7 +1577,7 @@ const VX = {
       <div class="vx-wrap" id="vx-wrap"><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Toque numa estaca para abrir a vista dela · arraste para girar · role ou use dois dedos para aproximar · estacas encurtadas e espessura do bloco ilustrativa (cotas reais na tabela de cada estaca).</div>
       <div style="overflow:auto"><table class="vx-tab"><thead><tr><th>Etapa do bloco</th><th>Data</th></tr></thead><tbody>
-        ${ETAPAS_BLOCO.filter(x=>!x.auto).map(x=>`<tr><td>${esc(x.nome)}</td><td>${EDITOR ? inpBloco(b, x.id, min[x.id], !!min[x.id]) : b.datas[x.id] ? fmtData(b.datas[x.id]) : "–"}</td></tr>`).join("")}
+        ${ETAPAS_BLOCO.filter(x=>!x.auto).map(x=>`<tr><td>${esc(x.nome)}</td><td>${CAMPO ? inpBloco(b, x.id, min[x.id], !!min[x.id]) : b.datas[x.id] ? fmtData(b.datas[x.id]) : "–"}</td></tr>`).join("")}
         <tr><td>Cura do concreto do bloco (${CURA_DIAS} dias)</td><td>${b.curaBlocoFim ? (b.datas.CURA_BLOCO ? "concluída em " : "até ") + fmtData(b.curaBlocoFim) : '<span class="muted">após a concretagem</span>'}</td></tr>
       </tbody></table></div>
       <div style="overflow:auto;margin-top:10px"><table class="vx-tab"><thead><tr><th>Estaca</th><th>Situação</th><th>Término</th><th>Cura</th></tr></thead><tbody>
@@ -1682,7 +1694,26 @@ const VX = {
         peca(new THREE.TubeGeometry(curva, Math.ceil(voltas*16), r*0.09, 6, false), 0, 0);
         for (let k = 0; k < 4; k++) peca(new THREE.CylinderGeometry(r*0.07, r*0.07, h, 6), r*0.82*Math.cos(k*Math.PI/2), r*0.82*Math.sin(k*Math.PI/2));
       };
-      const desenha = p.forma==="espiral" ? espiral : add;
+      // contraventamento ilustrativo, sem desenho desta obra: "copo guia" do Terminal GNL Bahia (dissertação UFRJ 2021,
+      // fig. 3.9, em 05. ESTUDOS) — colar na camisa com consoles e perfis "I" em grade, dois em cada direção
+      const vigas = (topo, base, cor, opac) => {
+        if (!(topo > base)) return;
+        const r = R*p.k, h = topo - base, mid = (topo+base)/2 - y0, L2 = r*5.2, bf = r*0.42, tf = h*0.12, tw = r*0.06;
+        const mat = () => new THREE.MeshLambertMaterial({color: cor, transparent: opac<1, opacity: opac, depthWrite: opac>=1});
+        const box = (w, hh, d, px, py, pz) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat()); m.geometry.translate(px, py, pz); m.position.y = mid; m.userData.x = x; this.g.add(m); };
+        for (const s of [-1, 1]){
+          const o = s*(r*1.12 + bf/2);
+          // perfil I ao longo de x (em z = o) e ao longo de z (em x = o): mesas em cima e embaixo, alma no meio
+          for (const yy of [h/2 - tf/2, -h/2 + tf/2]){ box(L2*2, tf, bf, 0, yy, o); box(bf, tf, L2*2, o, yy, 0); }
+          box(L2*2, h, tw, 0, 0, o); box(tw, h, L2*2, o, 0, 0);
+        }
+        // colar em volta da camisa e consoles (chapas triangulares) por baixo
+        const c = new THREE.Mesh(new THREE.CylinderGeometry(r*1.12, r*1.12, h*0.55, 28, 1, true), mat()); c.material.side = THREE.DoubleSide;
+        c.position.y = mid + h*0.1; c.userData.x = x; this.g.add(c);
+        for (let k = 0; k < 4; k++){ const a = k*Math.PI/2 + Math.PI/4, g = new THREE.Mesh(new THREE.CylinderGeometry(r*0.5, 0.001, h*0.9, 3), mat());
+          g.geometry.translate(Math.cos(a)*r*1.25, -h*0.85, Math.sin(a)*r*1.25); g.position.y = mid; g.userData.x = x; this.g.add(g); }
+      };
+      const desenha = p.forma==="espiral" ? espiral : p.forma==="vigas" ? vigas : add;
       if (p.arm && (p.ok || !p.ini)){
         // armação em tramos: instalada em verde; antes disso, montados em azul (produção) e os que faltam em fantasma
         const fx = (p.topo - p.base)/(p.arm.t.reduce((s, m)=>s + m, 0) + L/45*(p.arm.t.length - 1));   // cabe na altura da peça
@@ -1718,145 +1749,6 @@ const VX = {
   }
 };
 
-/* ===================== VISUALIZAÇÃO 3D ===================== */
-const V3D = {
-  ok: false, sujo: true, iniciado: false,
-  init(){
-    if (this.iniciado) return this.ok;
-    this.iniciado = true;
-    const wrap = $("#v3d-wrap");
-    if (typeof THREE === "undefined" || !THREE.OrbitControls){ $("#v3d-msg").style.display = "flex"; return false; }
-    const r = this.renderer = new THREE.WebGLRenderer({antialias:true});
-    r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    wrap.appendChild(r.domElement);
-    const sc = this.scene = new THREE.Scene();
-    sc.background = new THREE.Color(0xe9f0f5);
-    sc.add(new THREE.HemisphereLight(0xffffff, 0x8899aa, 0.85));
-    const dl = new THREE.DirectionalLight(0xffffff, 0.6); dl.position.set(80, 120, 60); sc.add(dl);
-    const cam = this.camera = new THREE.PerspectiveCamera(45, 1, 0.5, 5000);
-    const ctl = this.controls = new THREE.OrbitControls(cam, r.domElement);
-    ctl.enableDamping = true; ctl.dampingFactor = 0.12; ctl.screenSpacePanning = true;
-    ctl.keys = {LEFT:"ArrowLeft", UP:"ArrowUp", RIGHT:"ArrowRight", BOTTOM:"ArrowDown"};
-    this.grupo = new THREE.Group(); sc.add(this.grupo);
-    this.geo = new THREE.CylinderGeometry(1, 1, 1, 18, 1);
-    this.ray = new THREE.Raycaster(); this.mouse = new THREE.Vector2();
-    new ResizeObserver(()=>this.resize()).observe(wrap);
-    const tip = $("#v3d-tip"); let down = null;
-    r.domElement.addEventListener("pointerdown", ev=>{ down = [ev.clientX, ev.clientY]; });
-    r.domElement.addEventListener("pointermove", ev=>{
-      const hit = this.pick(ev);
-      if (hit){ const e = estacaPorId(hit), s = C.statusEst[hit];
-        tip.innerHTML = `<b>${esc(e.estaca)}</b> · Seg. ${esc(nomeSegmento(e.segmento))} · ${tipoNome(e)}<br>${s.status} · ${s.nConcl}/${s.nEtapas} etapas`;
-        const rc = wrap.getBoundingClientRect(); tip.style.left = (ev.clientX-rc.left+14)+"px"; tip.style.top = (ev.clientY-rc.top+10)+"px"; tip.style.display = "block";
-        r.domElement.style.cursor = "pointer";
-      } else { tip.style.display = "none"; r.domElement.style.cursor = ""; }
-    });
-    r.domElement.addEventListener("pointerleave", ()=>{ tip.style.display = "none"; });
-    r.domElement.addEventListener("pointerup", ev=>{
-      if (!down || Math.hypot(ev.clientX-down[0], ev.clientY-down[1]) > 5) return;
-      const hit = this.pick(ev); if (hit) abrirEstaca(hit);
-    });
-    const loop = () => { requestAnimationFrame(loop); if (abaAtual==="v3d"){ ctl.update(); r.render(sc, cam); } };
-    loop();
-    ["#d3-seg","#d3-cor","#d3-exag","#d3-agua","#d3-folh"].forEach(s=>$(s).addEventListener("input", ()=>{ const enq = s==="#d3-seg"||s==="#d3-exag"; this.construir(); if(enq) this.vista("iso"); }));
-    $("#d3-top").onclick = () => this.vista("top");
-    $("#d3-iso").onclick = () => this.vista("iso");
-    this.ok = true;
-    return true;
-  },
-  resize(){
-    if (!this.renderer) return;
-    const w = $("#v3d-wrap").clientWidth, h = $("#v3d-wrap").clientHeight; if(!w||!h) return;
-    this.renderer.setSize(w, h, false); this.camera.aspect = w/h; this.camera.updateProjectionMatrix();
-  },
-  pick(ev){
-    const rc = this.renderer.domElement.getBoundingClientRect();
-    this.mouse.set(((ev.clientX-rc.left)/rc.width)*2-1, -((ev.clientY-rc.top)/rc.height)*2+1);
-    this.ray.setFromCamera(this.mouse, this.camera);
-    const h = this.ray.intersectObjects(this.alvos||[], false)[0];
-    return h ? h.object.userData.id : null;
-  },
-  mat(cor, opac){
-    const k = cor+"|"+opac; this._mats ||= {};
-    return this._mats[k] ||= new THREE.MeshLambertMaterial({color: cor, transparent: opac<1, opacity: opac, depthWrite: opac>=1});
-  },
-  construir(){
-    const g = this.grupo; while (g.children.length) g.remove(g.children[0]);
-    this.alvos = [];
-    const seg = $("#d3-seg").value, modo = $("#d3-cor").value, ex = Number($("#d3-exag").value);
-    const lista = S.estacas.filter(e=>e.coord_E!=null && (!seg || e.segmento===seg));
-    if (!lista.length) return;
-    // cena alinhada ao eixo do cais (mesma rotação da planta 2D)
-    const {th, mx, my} = anguloCais(), co = Math.cos(th), si = Math.sin(th);
-    const X = e => (e.coord_E-mx)*co + (e.coord_S-my)*si, Z = e => -(-(e.coord_E-mx)*si + (e.coord_S-my)*co);
-    const CORES = {status:{"Não iniciada":0x9aa6b2,"Em execução":0xe0a100,"Concluída":0x2e8b57,"Interferência":0xd93025}, tipo:{RAIZ:0x3b7dd8,"1016":0xe08a3c,"1219":0x6b4fbb}, fase:{exe:0x2e8b57, bas:0x5b7bd5}};
-    const cilindro = (e, topo, base, diamMm, cor, opac, alvo) => {
-      if (topo==null || base==null || topo<=base) return;
-      const m = new THREE.Mesh(this.geo, this.mat(cor, opac));
-      const rr = diamMm/2000; m.scale.set(rr, (topo-base)*ex, rr);
-      m.position.set(X(e), ((topo+base)/2)*ex, Z(e));
-      if (alvo){ m.userData.id = e.id; this.alvos.push(m); }
-      g.add(m);
-    };
-    let minY = 0, maxY = 0, bx = [Infinity,-Infinity], bz = [Infinity,-Infinity];
-    for (const e of lista){
-      const s = C.statusEst[e.id];
-      const corBase = modo==="tipo" ? CORES.tipo[tipoChave(e)] : modo==="fase" ? (ehBasico(e)?CORES.fase.bas:CORES.fase.exe) : CORES.status[s.status];
-      const dPino = DIAM_PINO[e.diametro_mm] || e.diametro_mm*0.85;
-      const arr = e.cota_arrasamento_m, peC = e.cota_pe_camisa_m, peP = e.cota_pe_pino_m;
-      if (modo==="status"){
-        // projeto em "fantasma" + trecho executado em cor sólida
-        cilindro(e, arr, peC, e.diametro_mm, 0x9aa6b2, s.status==="Não iniciada"?0.55:0.18, true);
-        cilindro(e, peC, peP, dPino, 0x9aa6b2, s.status==="Não iniciada"?0.4:0.14, true);
-        if (s.status!=="Não iniciada"){
-          const cor = CORES.status[s.status];
-          const fimCamisa = s.status==="Concluída" ? (s.cotaCamisa ?? peC) : s.cotaCamisa;
-          if (fimCamisa!=null) cilindro(e, arr, fimCamisa, e.diametro_mm*1.02, cor, 1, true);
-          const fimPino = s.status==="Concluída" ? (s.cotaPino ?? peP) : s.cotaPino;
-          if (fimPino!=null) cilindro(e, s.cotaCamisa ?? peC, fimPino, dPino*1.02, cor, 1, true);
-          if (fimCamisa==null) cilindro(e, arr, arr-0.6, e.diametro_mm*1.08, cor, 1, true); // marca no topo
-        }
-      } else {
-        cilindro(e, arr, peC, e.diametro_mm, corBase, 1, true);
-        cilindro(e, peC, peP, dPino, corBase, 0.75, true);
-      }
-      minY = Math.min(minY, peP ?? 0); maxY = Math.max(maxY, arr ?? 0);
-      bx = [Math.min(bx[0], X(e)), Math.max(bx[1], X(e))]; bz = [Math.min(bz[0], Z(e)), Math.max(bz[1], Z(e))];
-    }
-    const cx = (bx[0]+bx[1])/2, cz = (bz[0]+bz[1])/2, w = bx[1]-bx[0]+30, d = bz[1]-bz[0]+30;
-    const plano = (y, cor, op) => { const p = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({color:cor, transparent:true, opacity:op, side:THREE.DoubleSide, depthWrite:false})); p.rotation.x = -Math.PI/2; p.position.set(cx, y*ex, cz); g.add(p); };
-    if ($("#d3-agua").checked) plano(0, 0x3a8fd6, 0.16);
-    if ($("#d3-folh").checked) plano(-19.9, 0x8b6b4a, 0.22);
-    const grid = new THREE.GridHelper(Math.max(w,d), Math.round(Math.max(w,d)/8.2), 0xb0bcc8, 0xd5dde5);
-    grid.position.set(cx, (maxY+0.05)*ex, cz); grid.material.transparent = true; grid.material.opacity = 0.5; g.add(grid);
-    // seta norte
-    const n = new THREE.ArrowHelper(new THREE.Vector3(si,0,-co).normalize(), new THREE.Vector3(bx[0]-8, (maxY+0.2)*ex, bz[1]+5), 10, 0x1d2733, 2.5, 1.6); g.add(n);
-    this.box = {cx, cz, w, d, minY: minY*ex, maxY: maxY*ex};
-    const leg = modo==="status" ? [["Concluída","#2e8b57"],["Em execução","#e0a100"],["Interferência",COR_INTERF],["Não iniciada / projeto","#9aa6b2"]]
-      : modo==="tipo" ? [["Raiz Ø410","#3b7dd8"],["Metálica Ø1016","#e08a3c"],["Metálica Ø1219","#6b4fbb"]] : [["Projeto executivo","#2e8b57"],["Projeto básico","#5b7bd5"]];
-    $("#v3d-legend").innerHTML = leg.map(([t,c])=>`<div><span class="tipo-dot" style="background:${c}"></span>${t}</div>`).join("") + `<div class="muted">${lista.length} estacas · seta = Norte</div>`;
-    this.sujo = false;
-  },
-  vista(tipo){
-    if (!this.box) return;
-    const b = this.box, alvo = new THREE.Vector3(b.cx, (b.minY+b.maxY)/2, b.cz), R = Math.max(b.w, b.d);
-    this.controls.target.copy(alvo);
-    if (tipo==="top") this.camera.position.set(b.cx, b.maxY + R*1.15, b.cz + 0.01);
-    else this.camera.position.set(b.cx + R*0.55, b.maxY + R*0.45, b.cz + R*0.75);
-    this.camera.updateProjectionMatrix(); this.controls.update();
-  },
-  // fundo da cena na cor do tema (claro/escuro), lido a cada abertura da aba
-  fundoDoTema(){ if (!this.scene) return; const v = getComputedStyle(document.documentElement).getPropertyValue("--v3d-fundo").trim();
-    this.scene.background = new THREE.Color(v || "#e9f0f5"); },
-  mostrar(){
-    if (!this.init()) return;
-    this.fundoDoTema();
-    this.resize();
-    const primeira = !this.box;
-    if (this.sujo || primeira) this.construir();
-    if (primeira) this.vista("iso");
-  }
-};
 
 /* ===================== DADOS ===================== */
 function renderDados(){

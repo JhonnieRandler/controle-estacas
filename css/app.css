@@ -91,8 +91,8 @@ input:disabled,select:disabled{opacity:.6}
 /* ---------- cartões e indicadores ---------- */
 .grid{display:grid;gap:10px}
 /* 6 cards: 6 por linha, 3 + 3 ou 2 + 2 + 2, nunca um card sozinho na última linha */
-.kpis{grid-template-columns:repeat(6,minmax(0,1fr))}
-@media (max-width:1200px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:1000px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
 .card h2{font-size:15px;margin:0 0 8px;font-weight:600}
@@ -334,7 +334,8 @@ dialog::backdrop{background:rgba(0,0,0,.45)}
 body:not([data-modo="edicao"]) .so-editor{display:none !important}
 .eq-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-top:8px}
 .eq-form label{display:flex;flex-direction:column;font-size:12px;gap:2px}.eq-form label.chk{flex-direction:row;align-items:center;gap:6px}
-body[data-modo="leitura"] .so-cron{display:none !important}
+body:not([data-modo="edicao"]):not([data-modo="cronograma"]) .so-cron{display:none !important}
+body[data-modo="leitura"] .so-int{display:none !important}
 /* skeleton loader (igual ao do Controle de Dragagem) — cobre a página até os dados chegarem */
 .carregando{position:fixed;inset:0;z-index:90;overflow:hidden;background:var(--bg)}
 .carregando[hidden]{display:none}
@@ -410,7 +411,7 @@ header .logo .ll{stroke:var(--brand-ink)}
 .arm-kp{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px}
 .arm-kp .lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 #mapa-modo{font-size:12px;padding:2px 4px}
-body:not([data-modo="edicao"]):not([data-producao="1"]) .so-prod{display:none !important}
+body:not([data-modo="edicao"]):not([data-modo="campo"]) .so-prod{display:none !important}
 body:not([data-vearm="1"]) .ve-arm{display:none !important}
 .faixaVerComo{position:sticky;top:0;z-index:50;background:#6b4fbb;color:#fff;font-size:13px;padding:6px 12px;display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap}
 .faixaVerComo .btn{background:#fff;color:#3d2a7a;border-color:#fff}
@@ -455,3 +456,18 @@ body.arm-editando #t-arm{outline:2px solid #f0b400;outline-offset:2px;border-rad
 .bloco-card[hidden]{display:none}
 .bloco-card .bc-acoes{margin-left:auto;display:flex;gap:6px}
 .vx-tab tr.click{cursor:pointer}.vx-tab tr.click:hover td{background:var(--soft)}
+.form .conj-l{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
+
+/* atributo hidden vence regras de display (ex.: .rel-bar label{display:flex}) */
+[hidden]{display:none !important}
+
+/* Painel: tabela de avanço por segmento e disciplina; avanço físico como número secundário */
+.t-av{width:100%;border-collapse:collapse;font-size:13px}
+.t-av th,.t-av td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+.t-av td.num,.t-av th.num{text-align:right;white-space:nowrap}
+.t-av tr.grp td{font-size:11px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;border-bottom:0;padding-top:12px}
+.t-av tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+.t-av .mini{display:inline-block;width:64px;height:6px;border-radius:3px;background:var(--line);vertical-align:middle;margin-left:6px;overflow:hidden}
+.t-av .mini i{display:block;height:100%;background:var(--ok)}
+.kpi .v.sec{font-size:1.5em}
+.plan-modo{margin-bottom:12px}
