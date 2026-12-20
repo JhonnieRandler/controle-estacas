@@ -658,6 +658,15 @@ const PAL_CLARO = {papel:"#fdfdfb", seg:"#eef2f7", segL:"#8a9bb4", exp:"#f4efe4"
 const PAL_TEMA = Object.fromEntries(Object.keys(PAL_CLARO).map(k=>[k, `var(--pl-${k})`]));
 // estilo inline (aceita var(); atributo de apresentação nem sempre aceita)
 const pinta = (fill, stroke) => `style="fill:${fill}${stroke ? ";stroke:" + stroke : ""}"`;
+// forma do bloco (DWG-00046): paralelogramo com topo e base na direção das linhas e laterais na diagonal das estacas.
+// pts: posições {a, b} das estacas do bloco no sistema da malha; devolve os 4 cantos [a, b] e o k da diagonal
+function paraleloBloco(pts){
+  const n = pts.length, ma = pts.reduce((s, q)=>s + q.a, 0)/n, mb = pts.reduce((s, q)=>s + q.b, 0)/n,
+    sbb = pts.reduce((s, q)=>s + (q.b - mb)**2, 0), k = sbb ? pts.reduce((s, q)=>s + (q.b - mb)*(q.a - ma), 0)/sbb : 0,
+    u = pts.map(q=>q.a - k*q.b), u0 = Math.min(...u) - 1, u1 = Math.max(...u) + 1,
+    y0 = Math.min(...pts.map(q=>q.b)) - 1, y1 = Math.max(...pts.map(q=>q.b)) + 1;
+  return {cantos: [[u0 + k*y0, y0], [u1 + k*y0, y0], [u1 + k*y1, y1], [u0 + k*y1, y1]], k, u1, y0, y1};
+}
 // desenho comum das plantas (painel, simulação e relatório): lajes, malha, nomes dos segmentos, blocos das raiz
 // ate: só considera as etapas dos blocos feitas até essa data (filme da planta)
 function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
@@ -713,12 +722,9 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
   // blocos das estacas raiz (cor conforme a etapa do bloco)
   for (const [kb, b] of Object.entries(E.blocosAB)){
     const cb = C?.blocos?.[kb], fb = !cb ? "none" : (d => d("CURA_BLOCO") ? pal.cura : d("ARMCONC") ? pal.conc : d("ARR") ? pal.arr : "none")(k => cb.datas[k] && (!ate || cb.datas[k] <= ate));
-    // forma do bloco (DWG-00046): paralelogramo com topo e base na direção das linhas e laterais na diagonal das estacas
-    const n = b.pts.length, ma = b.pts.reduce((s, q)=>s + q.a, 0)/n, mb = b.pts.reduce((s, q)=>s + q.b, 0)/n,
-      sbb = b.pts.reduce((s, q)=>s + (q.b - mb)**2, 0), k = sbb ? b.pts.reduce((s, q)=>s + (q.b - mb)*(q.a - ma), 0)/sbb : 0,
-      u = b.pts.map(q=>q.a - k*q.b), u0 = Math.min(...u) - 1, u1 = Math.max(...u) + 1, y0 = b.b0 - 1, y1 = b.b1 + 1;
-    const pg = [[u0 + k*y0, y0], [u1 + k*y0, y0], [u1 + k*y1, y1], [u0 + k*y1, y1]].map(([a, bb])=>G.deAB(a, bb)).map(q=>`${f(q.x)},${f(q.y)}`).join(" ");
-    o += `<polygon points="${pg}" stroke-linejoin="round" ${pinta(fb, pal.bloco)} stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}</title></polygon>`;
+    const {cantos, k, u1, y0, y1} = paraleloBloco(b.pts);
+    const pg = cantos.map(([a, bb])=>G.deAB(a, bb)).map(q=>`${f(q.x)},${f(q.y)}`).join(" ");
+    o += `<polygon class="blk" data-bloco="${esc(kb)}" points="${pg}" stroke-linejoin="round" ${pinta(fb, pal.bloco)} stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}</title></polygon>`;
     // nome à direita do bloco, no meio da altura, para não cair em cima do bloco vizinho
     const ym = (y0 + y1)/2, t = G.deAB(u1 + k*ym + 0.6, ym);
     o += `<text x="${f(t.x)}" y="${f(t.y)}" font-size="1.5" font-weight="700" dominant-baseline="middle" ${pinta(pal.blocoTxt)}>${esc(b.nome)}</text>`;
@@ -955,7 +961,8 @@ function ligarGestos(svg, est){
   const solta = (ev, abrir) => {
     dedos.delete(ev.pointerId);
     if (pin){ if (!dedos.size){ pin = null; svg.classList.remove("arrastando"); } arr = null; return; }   // fim da pinça: não abre ficha
-    if (abrir && arr && !arr.moveu){ const g = ev.target.closest(est.alvo); if (g) abrirEstaca(g.dataset.id); }
+    if (abrir && arr && !arr.moveu){ const g = ev.target.closest(est.alvo), bl = est.bloco && ev.target.closest(".blk");
+      if (g) abrirEstaca(g.dataset.id); else if (bl) est.bloco(bl.dataset.bloco, bl); }
     arr = null; svg.classList.remove("arrastando");
   };
   svg.addEventListener("pointerup", ev=>solta(ev, true));
@@ -963,10 +970,31 @@ function ligarGestos(svg, est){
 }
 function ligarZoomPlanta(){
   const svg = $("#planta"); if(!svg) return;
-  ligarGestos(svg, {get: () => MAPA.vb, set: v => { MAPA.vb = v; }, base: () => MAPA.base, alvo: ".est",
+  ligarGestos(svg, {get: () => MAPA.vb, set: v => { MAPA.vb = v; }, base: () => MAPA.base, alvo: ".est", bloco: focarBloco,
     aplica: () => { const v = MAPA.vb; svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`); }});
 }
-$("#mapa-reset").onclick = () => enquadrarPlanta(true);
+$("#mapa-reset").onclick = () => { fecharCartaoBloco(); enquadrarPlanta(true); };
+// toque num bloco de estacas raiz: a planta aproxima até o bloco (as estacas ficam fáceis de tocar) e mostra o cartão dele
+function focarBloco(kb, el){
+  const b = C.blocos[kb], svg = $("#planta"); if (!b || !svg || !MAPA.vb) return;
+  const bb = el.getBBox(), r = MAPA.vb.h/MAPA.vb.w, cx = bb.x + bb.width/2, cy = bb.y + bb.height/2;
+  const w = Math.max(bb.width/0.4, bb.height/0.4/r, MAPA.base.w/40), h = w*r, de = {...MAPA.vb}, para = {x: cx - w/2, y: cy - h/2, w, h};
+  const t0 = performance.now(), dur = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 450;
+  const passo = agora => { const u = dur ? Math.min(1, (agora - t0)/dur) : 1, s = u<.5 ? 2*u*u : 1 - (-2*u + 2)**2/2;
+    MAPA.vb = Object.fromEntries(["x","y","w","h"].map(k=>[k, de[k] + (para[k] - de[k])*s]));
+    if (svg.isConnected) svg.setAttribute("viewBox", `${MAPA.vb.x} ${MAPA.vb.y} ${MAPA.vb.w} ${MAPA.vb.h}`);
+    if (u < 1) requestAnimationFrame(passo); };
+  requestAnimationFrame(passo);
+  MAPA.blocoFoco = kb;
+  const c = $("#bloco-card");
+  c.innerHTML = `<b>Bloco ${esc(b.nome)}</b><span class="muted">Segmento ${esc(nomeSegmento(b.segmento))} · ${b.nExec}/${b.n} estacas injetadas · ${esc(b.status)}${b.curaBlocoFim ? ` · cura ${b.datas.CURA_BLOCO ? "concluída em" : "até"} ${fmtData(b.curaBlocoFim)}` : ""}</span>
+    <span class="muted">Toque numa estaca para abrir a vista dela.</span>
+    <span class="bc-acoes"><button type="button" class="btn sm" id="bc-abrir">Abrir bloco</button><button type="button" class="btn sec sm" id="bc-fechar" title="Voltar à planta inteira">Ver tudo</button></span>`;
+  c.hidden = false;
+  $("#bc-abrir").onclick = () => VX.abrirBloco(kb);
+  $("#bc-fechar").onclick = () => { fecharCartaoBloco(); enquadrarPlanta(true); };
+}
+function fecharCartaoBloco(){ MAPA.blocoFoco = null; const c = $("#bloco-card"); if (c) c.hidden = true; }
 // Girar: botão direito + arrastar (gruda nos múltiplos de 90°) ou botões de 90°
 function girarPlanta(novo, manter){
   novo = ((Math.round(novo*10)/10 % 360) + 360) % 360;
@@ -1021,10 +1049,11 @@ function renderEstacas(){
       <td>${p?`${fmtData(p.exBl[0])} – ${fmtData(p.exBl[1])}`:""}</td>${VE_CRON ? `<td>${p?`${fmtData(p.exTd[0])} – ${fmtData(p.exTd[1])}`:""}</td>` : ""}<td>${fmtData(s.ultima)}</td></tr>`; }).join("")
   }</tbody>`;
 }
+const inpBloco = (b, et, min, hab) => `<input type="date" data-bloco="${esc(b.chave)}" data-et="${et}" value="${esc(S.blocos[b.chave]?.[et] || "")}" ${min ? `min="${min}"` : ""} ${hab && EDITOR ? "" : "disabled"}>`;
 function renderBlocos(){
   const fsg = $("#f-seg").value;
   const lista = Object.values(C.blocos).filter(b=>!fsg || b.segmento===fsg).sort((a, b)=>ordSeg(a.segmento, b.segmento) || ordSeg(a.nome, b.nome));
-  const inp = (b, et, min, hab) => `<input type="date" data-bloco="${esc(b.chave)}" data-et="${et}" value="${esc(S.blocos[b.chave]?.[et] || "")}" ${min ? `min="${min}"` : ""} ${hab && EDITOR ? "" : "disabled"}>`;
+  const inp = inpBloco;
   const pill = st => `<span class="pill ${st==="Concluído" ? "ok" : st==="Não iniciado" ? "todo" : "run"}">${esc(st)}</span>`;
   $("#t-blocos").innerHTML = `<thead><tr><th>Bloco</th><th>Seg.</th><th>Estacas</th><th>Liberação p/ arrasamento</th><th>Arrasamento e ensaios</th><th>Forma</th><th>Armadura e concretagem</th><th>Cura do bloco</th><th>Situação</th><th class="num">Avanço do bloco</th><th class="num">Peso no total</th></tr></thead><tbody>${
     lista.map(b=>`<tr><td><b>${esc(b.nome)}</b></td><td>${esc(nomeSegmento(b.segmento))}</td>
@@ -1036,8 +1065,8 @@ function renderBlocos(){
       <td class="num">${fmt(b.peso ? b.ganho/b.peso*100 : 0, 2)}%</td><td class="num">${fmt(b.peso/PESO_TOTAL*100, 2)}%</td></tr>`).join("") || '<tr><td colspan="11" class="muted">Nenhum bloco de estacas raiz no segmento.</td></tr>'
   }</tbody>`;
 }
-$("#t-blocos").addEventListener("change", ev=>{
-  const i = ev.target.closest("[data-bloco]"); if (!i) return;
+function mudarDataBloco(ev){
+  const i = ev.target.closest("input[data-bloco][data-et]"); if (!i) return;
   const k = i.dataset.bloco, et = i.dataset.et, b = C.blocos[k], reg = S.blocos[k] ||= {};
   const ordem = ["ARR", "FORMA", "ARMCONC"], idx = ordem.indexOf(et), nome = ETAPAS_BLOCO.find(x=>x.id===et).nome;
   const volta = () => { i.value = reg[et] || ""; if (!Object.keys(reg).length) delete S.blocos[k]; };
@@ -1056,7 +1085,10 @@ $("#t-blocos").addEventListener("change", ev=>{
   }
   if (!Object.keys(reg).length) delete S.blocos[k];
   salvar(); render(); toast(i.value ? `${b.nome}: ${nome} em ${fmtData(i.value)}` : `${b.nome}: ${nome} removido`);
-});
+  if (VX.bloco === k && $("#dlg").open) VX.abrirBloco(k, true);
+}
+$("#t-blocos").addEventListener("change", mudarDataBloco);
+$("#dlg-b").addEventListener("change", mudarDataBloco);
 function renderItens(){
   const fsg = $("#f-seg").value;
   const lista = EXTRAS.filter(x=>!fsg || x.segmento===fsg);
@@ -1407,17 +1439,20 @@ let armEditar = false;   // evita marcar um tramo sem querer: só com "Apontar" 
 function modoArmEditar(sim){ armEditar = sim; $("#a-editar").classList.toggle("on", sim); $("#a-editar").textContent = sim ? "Concluir apontamento" : "Apontar tramos"; document.body.classList.toggle("arm-editando", sim); renderArm(); }
 $("#a-editar").addEventListener("click", () => modoArmEditar(!armEditar));
 document.addEventListener("click", ev=>{ if (armEditar && ev.target.closest("#nav button") && !ev.target.closest('[data-tab="arm"]')) modoArmEditar(false); });
-$("#t-arm").addEventListener("click", ev=>{
-  const b = ev.target.closest("button.tb[data-id]"); if (!b) return;
-  const id = b.dataset.id, k = +b.dataset.k, c = b.dataset.c, e = S.estacas.find(x=>x.id===id), n = tramosDe(e).t.length;
+// marca ou desfaz (com confirmação) a montagem do tramo k da estaca; usado pela aba Armação e pela vista explodida
+function marcarTramo(id, k, data){
+  const e = S.estacas.find(x=>x.id===id), n = tramosDe(e).t.length;
   const r = S.armacao[id] ? structuredClone(S.armacao[id]) : {t: []};
   while (r.t.length < n) r.t.push({});
-  if (!armEditar) return;
-  if (r.t[k][c]){ if (!confirm(`Desfazer a montagem do tramo T${k+1} da estaca ${e.estaca}?`)) return; delete r.t[k][c]; }
-  else r.t[k][c] = $("#am-data").value || hoje();
+  if (r.t[k].m){ if (!confirm(`Desfazer a montagem do tramo T${k+1} da estaca ${e.estaca}?`)) return false; delete r.t[k].m; }
+  else r.t[k].m = data || hoje();
   r.t = r.t.map(x=>x || {});
   if (r.t.every(x=>!x.m)) delete S.armacao[id]; else S.armacao[id] = {...r, em: new Date().toISOString()};
-  salvar(); render();
+  salvar(); render(); return true;
+}
+$("#t-arm").addEventListener("click", ev=>{
+  const b = ev.target.closest("button.tb[data-id]"); if (!b || !armEditar) return;
+  marcarTramo(b.dataset.id, +b.dataset.k, $("#am-data").value);
 });
 $("#arm-resumo").addEventListener("click", ev=>{ const c = ev.target.closest(".chip[data-id]"); if (c) abrirEstaca(c.dataset.id); });
 // resumo no Painel (mesmo recorte da planta)
@@ -1435,7 +1470,7 @@ function renderArmResumo(ids){
 const CURTO = {R1:"Camisa Ø410", R2:"Pino Ø350", R3:"Armação", R4:"Argamassa", M1:"Camisa", MC:"Contraventamento",
   M2:"Escavação", M3:"Pino em rocha", M4:"Armação", M5:"Concreto", MA:"Arrasamento"};
 const VX = {
-  r: null, aberto: false, t: 1, alvo: 1,
+  r: null, aberto: false, t: 1, alvo: 1, armEditar: false,
   pecasDe(e, s, aps){
     const ets = etapasDe(e), valid = aps.filter(a=>!C.res[a.id]?.invalido);
     const ultCota = id => { const l = valid.filter(a=>a.etapa===id && a.cota!=null); return l.length ? l[l.length-1].cota : null; };
@@ -1467,7 +1502,9 @@ const VX = {
       return {t, topo, base, k, forma, ok, ini, fim, ating, qtd, equip, sit, arm};
     });
   },
-  abrir(id){
+  abrir(id, manter){
+    if (!manter) this.armEditar = false;
+    this.modo = "estaca"; this.bloco = null;
     C = calcular();
     const e = estacaPorId(id); if (!e) return;
     const s = C.statusEst[id];
@@ -1484,18 +1521,104 @@ const VX = {
         ${s.curaFim ? `<span>Cura ${s.curado ? "concluída em" : "até"} <b>${fmtData(s.curaFim)}</b></span>` : ""}
         ${s.intAtiva ? `<span class="neg">Interferência desde <b>${fmtData(s.intAtiva.data)}</b></span>` : ""}
         ${b ? `<span>Bloco ${esc(b.nome)}: <b>${esc(b.status)}</b></span>` : ""}
-        <span class="vx-acoes"><button type="button" class="btn sec sm" id="vx-exp">Montar</button>${VE_CRON ? `<button type="button" class="btn sm" id="vx-ficha">Abrir ficha</button>` : ""}</span></div>
+        <span class="vx-acoes">${b ? `<button type="button" class="btn sec sm" id="vx-bloco">Ver bloco ${esc(b.nome)}</button>` : ""}<button type="button" class="btn sec sm" id="vx-exp">Montar</button>${VE_CRON ? `<button type="button" class="btn sm" id="vx-ficha">Abrir ficha</button>` : ""}</span></div>
       <div class="vx-wrap" id="vx-wrap"><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Arraste para girar · role ou use dois dedos para aproximar · diâmetros ampliados para leitura; comprimentos e cotas reais.</div>
       <div style="overflow:auto"><table class="vx-tab"><thead><tr><th>Etapa</th><th>Situação</th><th>Executado / projeto</th><th>Equipamento</th></tr></thead><tbody>
       ${pecas.map(p=>`<tr><td><span class="vx-dot ${p.sit}"></span><b>${p.t.id}</b> ${esc(p.t.nome)}</td>
         <td>${p.ok ? "Concluída em " + fmtData(p.fim) : SIT[p.sit]}</td><td>${p.qtd}</td><td>${esc(p.equip.join(", ") || "–")}</td></tr>`).join("")}
       </tbody></table></div>
+      ${(()=>{ const a = pecas.find(p=>p.arm)?.arm;   // produção: apontar tramos montados sem sair da vista
+        if (!PRODUCAO || !a || a.estado==="inst") return "";
+        return `<div class="vx-arm${this.armEditar ? " on" : ""}"><b>Armação</b> · ${a.np}/${a.n} tramos montados
+          <button type="button" class="btn sm" id="vx-arm-ed">${this.armEditar ? "Concluir apontamento" : "Apontar tramos"}</button>
+          ${this.armEditar ? `<label class="muted">Data <input type="date" id="vx-arm-data" value="${this.armData || hoje()}"></label>
+          <div class="tramos">${a.t.map((m, k)=>`<button type="button" class="tb ${a.reg[k]?.m ? "ok" : ""}" data-k="${k}">T${k+1} ${fmt(m)} m${a.reg[k]?.m ? ` <small>${fmtData(a.reg[k].m).slice(0, 5)}</small>` : ""}</button>`).join("")}</div>` : ""}</div>`; })()}
       <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc(e.documento || "")}</div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
     if (VE_CRON) $("#vx-ficha").onclick = () => abrirFicha(id);
-    this.montar(e, pecas);
+    if (b) $("#vx-bloco").onclick = () => this.abrirBloco(s.bloco);
+    const ed = $("#vx-arm-ed"); if (ed) ed.onclick = () => { this.armEditar = !this.armEditar; this.abrir(id, true); };
+    $("#dlg-b").querySelectorAll(".vx-arm .tb[data-k]").forEach(b=>b.onclick = () => {
+      this.armData = $("#vx-arm-data").value;
+      if (marcarTramo(id, +b.dataset.k, this.armData)) this.abrir(id, true);
+    });
+    this.montar(e, pecas, manter);
+  },
+  // vista do bloco de estacas raiz: o bloco (paralelogramo) sobe e separa das estacas; tocar numa estaca abre a vista dela
+  abrirBloco(kb, manter){
+    C = calcular();
+    const b = C.blocos[kb]; if (!b) return;
+    this.modo = "bloco"; this.bloco = kb;
+    const es = S.estacas.filter(e=>C.statusEst[e.id]?.bloco===kb).sort((x, y)=>ordSeg(x.estaca, y.estaca));
+    const pill = st => `<span class="pill ${st==="Concluído" ? "ok" : st==="Não iniciado" ? "todo" : "run"}">${esc(st)}</span>`;
+    const pillE = s => `<span class="pill ${s.status==="Concluída"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"todo"}">${s.status}</span>`;
+    const min = {ARR: b.liberacao, FORMA: b.datas.ARR, ARMCONC: b.datas.FORMA};
+    $("#dlg-t").innerHTML = `Bloco ${esc(b.nome)} <span class="muted" style="font-weight:400">· Estacas raiz · Segmento ${esc(nomeSegmento(b.segmento))} · ${b.n} estacas</span>`;
+    $("#dlg-b").innerHTML = `
+      <div class="vx-topo">${pill(b.status)}
+        <span>Estacas injetadas <b>${b.nExec}/${b.n}</b></span><span>Curadas <b>${b.nCurado}/${b.n}</b></span>
+        ${b.liberacao ? `<span>Liberação p/ arrasamento <b>${fmtData(b.liberacao)}</b></span>` : ""}
+        ${b.curaBlocoFim ? `<span>Cura do bloco ${b.datas.CURA_BLOCO ? "concluída em" : "até"} <b>${fmtData(b.curaBlocoFim)}</b></span>` : ""}
+        <span class="vx-acoes"><button type="button" class="btn sec sm" id="vx-exp">Montar</button></span></div>
+      <div class="vx-wrap" id="vx-wrap"><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
+      <div class="muted" style="font-size:11px;margin:4px 0 10px">Toque numa estaca para abrir a vista dela · arraste para girar · role ou use dois dedos para aproximar · estacas encurtadas e espessura do bloco ilustrativa (cotas reais na tabela de cada estaca).</div>
+      <div style="overflow:auto"><table class="vx-tab"><thead><tr><th>Etapa do bloco</th><th>Data</th></tr></thead><tbody>
+        ${ETAPAS_BLOCO.filter(x=>!x.auto).map(x=>`<tr><td>${esc(x.nome)}</td><td>${EDITOR ? inpBloco(b, x.id, min[x.id], !!min[x.id]) : b.datas[x.id] ? fmtData(b.datas[x.id]) : "–"}</td></tr>`).join("")}
+        <tr><td>Cura do concreto do bloco (${CURA_DIAS} dias)</td><td>${b.curaBlocoFim ? (b.datas.CURA_BLOCO ? "concluída em " : "até ") + fmtData(b.curaBlocoFim) : '<span class="muted">após a concretagem</span>'}</td></tr>
+      </tbody></table></div>
+      <div style="overflow:auto;margin-top:10px"><table class="vx-tab"><thead><tr><th>Estaca</th><th>Situação</th><th>Término</th><th>Cura</th></tr></thead><tbody>
+        ${es.map(e=>{ const s = C.statusEst[e.id]; return `<tr class="click" data-id="${esc(e.id)}"><td><b>${esc(e.estaca)}</b></td><td>${pillE(s)}</td><td>${s.dataFim ? fmtData(s.dataFim) : "–"}</td><td>${s.curaFim ? (s.curado ? "concluída em " : "até ") + fmtData(s.curaFim) : "–"}</td></tr>`; }).join("")}
+      </tbody></table></div>`;
+    if (!$("#dlg").open) $("#dlg").showModal();
+    $("#dlg-b").querySelectorAll("tr.click[data-id]").forEach(tr=>tr.onclick = () => this.abrir(tr.dataset.id));
+    $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
+    if (!this.iniciar()){ $("#vx-msg").style.display = "flex"; return; }
+    const wrap = $("#vx-wrap"); wrap.appendChild(this.r.domElement);
+    while (this.g.children.length){ const m = this.g.children.pop(); m.geometry.dispose(); m.material.dispose(); }
+    // posições reais (planta sem rotação), centradas no bloco
+    const G = geometriaPlanta(0), pts = es.map(e=>G.P.get(e.id)).filter(Boolean);
+    const {cantos} = paraleloBloco(pts.map(G.paraAB)), cxy = cantos.map(([a, bb])=>G.deAB(a, bb));
+    const cx = cxy.reduce((s, q)=>s + q.x, 0)/4, cz = cxy.reduce((s, q)=>s + q.y, 0)/4;
+    const COR = {ok:0x2e8b57, run:0xe0a100, bad:0xd93025, todo:0x9aa6b2};
+    const arr = Math.max(...es.map(e=>e.cota_arrasamento_m)), pe = Math.min(...es.map(e=>e.cota_pe_pino_m));
+    // estacas encurtadas no desenho (têm ~28 m e o bloco ~7 m): o arranjo do bloco fica legível; as cotas reais estão na tabela
+    const diag = Math.max(...cxy.map(q=>Math.hypot(q.x - cx, q.y - cz)))*2, sv = Math.min(1, diag*0.8/(arr - pe));
+    const esp = 1.6, base = arr - 0.3, L = esp + (arr - pe)*sv, sobe = esp*2.2;   // espessura ilustrativa; o bloco sobe ao separar
+    const corB = b.status==="Concluído" ? COR.ok : b.datas.ARR ? COR.run : COR.todo, opB = b.datas.ARR ? 0.92 : 0.35;
+    const forma = new THREE.Shape(cxy.map(q=>new THREE.Vector2(q.x - cx, -(q.y - cz))));
+    const geoB = new THREE.ExtrudeGeometry(forma, {depth: esp, bevelEnabled: false}); geoB.rotateX(-Math.PI/2);
+    const mB = new THREE.Mesh(geoB, new THREE.MeshLambertMaterial({color: corB, transparent: opB<1, opacity: opB, depthWrite: opB>=1}));
+    mB.userData = {py: base - arr, dy: sobe}; this.g.add(mB);
+    this.tags = [];
+    const tag = (txt, sit, p, dy) => { const el = document.createElement("div"); el.className = "vx-tag " + sit; el.textContent = txt; wrap.appendChild(el); this.tags.push({el, p, dy}); };
+    tag(`Bloco ${b.nome}`, b.status==="Concluído" ? "ok" : b.datas.ARR ? "run" : "todo", {x: 0, y: esp + 0.2, z: 0}, sobe);
+    es.forEach(e=>{ const q = G.P.get(e.id); if (!q) return;
+      const s = C.statusEst[e.id], sit = s.status==="Concluída" ? "ok" : s.status==="Em execução" ? "run" : s.status==="Interferência" ? "bad" : "todo";
+      const h = (e.cota_arrasamento_m - e.cota_pe_pino_m)*sv, r = Math.max(0.2, e.diametro_mm/2000*1.4);
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), new THREE.MeshLambertMaterial({color: COR[sit], transparent: sit==="todo", opacity: sit==="todo" ? 0.4 : 1, depthWrite: sit!=="todo"}));
+      m.position.set(q.x - cx, 0, q.y - cz); m.userData = {py: (e.cota_arrasamento_m - arr)*sv - h/2, estaca: e.id}; this.g.add(m);
+      tag(e.estaca, sit, {x: q.x - cx, y: (e.cota_arrasamento_m - arr)*sv - h - 0.4, z: q.y - cz}, 0);
+    });
+    $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar";
+    this.tamanho();
+    if (manter) return;
+    this.t = 0; this.alvo = 1; $("#vx-exp").textContent = "Montar";
+    // de cima, em ângulo: aparece o arranjo das estacas sob o bloco
+    const tg = Math.tan(this.cam.fov*Math.PI/360), cy = (esp + sobe - (L - esp))/2;
+    const dist = Math.max((L + sobe)*1.3, diag*1.15/this.cam.aspect)/(2*tg);
+    // de frente para o lado comprido do bloco (perpendicular às linhas), um pouco de lado e de cima
+    const ux = cxy[1].x - cxy[0].x, uz = cxy[1].y - cxy[0].y, ul = Math.hypot(ux, uz) || 1, nx = -uz/ul, nz = ux/ul;
+    this.ctl.target.set(0, cy, 0); this.cam.position.set((nx + ux/ul*0.35)*dist*0.85, cy + dist*0.42, (nz + uz/ul*0.35)*dist*0.85); this.ctl.update();
+  },
+  // toque (sem arrastar) numa estaca da vista do bloco
+  tocar(ev){
+    if (this.modo !== "bloco") return;
+    const c = this.r.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera({x: (ev.clientX - c.left)/c.width*2 - 1, y: -(ev.clientY - c.top)/c.height*2 + 1}, this.cam);
+    const hit = ray.intersectObjects(this.g.children).find(h=>h.object.userData.estaca);
+    if (hit) this.abrir(hit.object.userData.estaca);
   },
   iniciar(){
     if (this.r !== null) return !!this.r;
@@ -1510,11 +1633,15 @@ const VX = {
     this.ctl.enableDamping = true; this.ctl.dampingFactor = 0.12; this.ctl.screenSpacePanning = true;
     this.g = new THREE.Group(); this.sc.add(this.g);
     new ResizeObserver(()=>this.tamanho()).observe(r.domElement);
+    let p0 = null;
+    r.domElement.addEventListener("pointerdown", ev=>{ p0 = {x: ev.clientX, y: ev.clientY}; });
+    r.domElement.addEventListener("pointerup", ev=>{ if (p0 && Math.hypot(ev.clientX - p0.x, ev.clientY - p0.y) < 6) this.tocar(ev); p0 = null; });
     const loop = () => {
       requestAnimationFrame(loop);
       if (!$("#dlg").open || !r.domElement.isConnected) return;
       this.t += (this.alvo - this.t) * 0.12;
-      for (const m of this.g.children) m.position.x = m.userData.x * this.t;
+      for (const m of this.g.children){ const u = m.userData;
+        if (u.py != null) m.position.y = u.py + (u.dy || 0)*this.t; else m.position.x = u.x * this.t; }
       this.ctl.update(); r.render(this.sc, this.cam); this.etiquetas();
     };
     loop();
@@ -1525,7 +1652,7 @@ const VX = {
     const w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
     this.r.setSize(w, h, false); this.cam.aspect = w/h; this.cam.updateProjectionMatrix();
   },
-  montar(e, pecas){
+  montar(e, pecas, manter){
     if (!this.iniciar()){ $("#vx-msg").style.display = "flex"; return; }
     const wrap = $("#vx-wrap"); wrap.appendChild(this.r.domElement);
     while (this.g.children.length){ const m = this.g.children.pop(); m.geometry.dispose(); m.material.dispose(); }
@@ -1572,9 +1699,11 @@ const VX = {
       // etiquetas alternadas em duas alturas para não encavalar
       wrap.appendChild(el); this.tags.push({el, x, y: p.topo - y0 + R*(i%2 ? 3.2 : 0.8)});
     });
+    $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar";
+    this.tamanho();
+    if (manter) return;   // redesenho depois de apontar: mantém a câmera e a separação
     this.t = 0; this.alvo = 1; $("#vx-exp").textContent = "Montar";
     // câmera de frente, um pouco acima, enquadrando as peças separadas
-    this.tamanho();
     const larg = pecas.length * gap, tg = Math.tan(this.cam.fov*Math.PI/360);
     const dist = Math.max(L*1.45, larg*1.15/this.cam.aspect) / (2*tg) + R*2;
     this.ctl.target.set(0, R*1.2, 0); this.cam.position.set(dist*0.22, L*0.1, dist); this.ctl.update();
@@ -1582,9 +1711,9 @@ const VX = {
   etiquetas(){
     const c = this.r.domElement, w = c.clientWidth, h = c.clientHeight, v = new THREE.Vector3();
     for (const tg of this.tags || []){
-      v.set(tg.x * this.t, tg.y, 0).project(this.cam);
+      if (tg.p) v.set(tg.p.x, tg.p.y + (tg.dy || 0)*this.t, tg.p.z).project(this.cam); else v.set(tg.x * this.t, tg.y, 0).project(this.cam);
       tg.el.style.transform = `translate(${(v.x+1)/2*w}px, ${(1-v.y)/2*h}px) translate(-50%, -100%)`;
-      tg.el.style.opacity = this.t > 0.6 ? 1 : 0;
+      tg.el.style.opacity = tg.p || this.t > 0.6 ? 1 : 0;
     }
   }
 };
