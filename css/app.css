@@ -119,7 +119,7 @@ tbody tr.click:hover{background:var(--hover)}
 tr.sel td{background:var(--sel) !important}
 .scroll{overflow:auto;max-height:70vh}
 .pill{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:600}
-.pill.todo{background:var(--pill-todo-bg);color:var(--pill-todo)}.pill.run{background:var(--pill-run-bg);color:var(--pill-run)}.pill.ok{background:var(--pill-ok-bg);color:var(--pill-ok)}.info.interf{border-left:4px solid #d93025;background:var(--pill-bad-bg)}
+.pill.todo{background:var(--pill-todo-bg);color:var(--pill-todo)}.pill.run{background:var(--pill-run-bg);color:var(--pill-run)}.pill.ok{background:var(--pill-ok-bg);color:var(--pill-ok)}.info.interf{border:1px solid #d93025;background:var(--pill-bad-bg)}
 .int-nova{margin:4px 0 10px}.int-nova summary{cursor:pointer;color:#d93025;font-weight:600;font-size:13px}
 .btn.bad{background:#d93025;border-color:#d93025}
 .pill.bad,.chip.bad{background:var(--pill-bad-bg);color:var(--pill-bad)}
@@ -136,7 +136,7 @@ tr.sel td{background:var(--sel) !important}
 #mapa-svg svg, #mapa-svg svg *{-webkit-user-select:none;user-select:none}
 #mapa-svg .est{cursor:pointer}
 #mapa-svg polygon.seg,#rel-folha.com-fundo polygon.seg{fill-opacity:.55}   /* deixa ver o cais ao fundo (ex.: o dente entre os eixos 43 e 48) */
-.replay{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px}.replay input[type=range]{flex:1}#mapa-lbl{min-width:110px}
+.replay{display:flex;gap:8px;align-items:center;margin-top:8px;font-size:12px}.replay input[type=range]{flex:1;min-width:0}#mapa-lbl{min-width:110px}
 #mapa-svg .est:hover circle{stroke:var(--ink);stroke-width:.35}
 .planta-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .planta-topo h2{margin:0}
@@ -476,3 +476,21 @@ body.arm-editando #t-arm{outline:2px solid #f0b400;outline-offset:2px;border-rad
 .t-hist{width:100%;border-collapse:collapse;margin-top:6px}
 .t-hist td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}
 .t-hist td:first-child{white-space:nowrap;color:var(--muted)}
+
+/* cabeçalho compacto no celular (o mesmo do Painel Gerencial): título curto, botões com ícone numa linha, conta só com a foto */
+button.btn.ic{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+button.btn.ic svg{width:16px;height:16px;flex:none}
+@media (max-width:700px){
+  header{padding:10px 14px;gap:8px}
+  header h1{font-size:16px;line-height:1.3}
+  header .h1-sub{display:none}
+  header .marca{width:100%}
+  header .marca>div{min-width:0}
+  header .src{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header .topo-acoes{width:100%;flex-wrap:nowrap;gap:6px}
+  header .topo-acoes>.btn{flex:none;padding:7px 9px}
+  header .btn.ic:not(.primary) .rot{display:none}
+  header .conta{margin-left:auto;flex-wrap:nowrap;gap:6px}
+  header .contaNome,header .contaPapel{display:none}
+  header .contaEu.lnk{padding:3px 5px}
+}
