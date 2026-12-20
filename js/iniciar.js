@@ -2,7 +2,8 @@
    1. lê a sessão de login (mesma conta e mesma lista de acessos do Controle de Dragagem);
    2. pelo perfil escolhe o modo:
         leitura     público (sem login ou sem acesso): Painel e relatório, sem a tendência
-        campo       + Estacas, Apontamentos e Armação; lança apontamentos, interferências, blocos e tramos
+        fiscal      + Estacas e Apontamentos (medidas e interferências), sem planejamento nem texto interno
+        campo       + Estacas, Apontamentos e Armação; lança o que estiver marcado (estacas e/ou armação)
         cronograma  gestão: vê tudo (tendência, planejamento, observações), sem gravar
         edicao      administrador: tudo e grava
    3. lê os dados do Firebase (controles/estacas) — a parte restrita só para quem pode —, carrega o app
@@ -38,23 +39,28 @@ const erroNaTela = (msg) => {
 
 // administrador vendo o app como outro perfil (só nesta aba do navegador): o modo, o que é lido e o que pode
 // ser gravado seguem o perfil escolhido; "publico" = como quem não entrou
-const VER_COMO = ["gestao", "campo", "publico"];
+const VER_COMO = ["gestao", "campo", "campo-arm", "fiscal", "publico"];
 async function iniciar() {
   let ses = await lerSessao();
   let verComo = null; try { verComo = sessionStorage.getItem("estacas.verComo"); } catch (e) {}
-  if (ses.papel === "admin" && VER_COMO.includes(verComo)) ses = { ...ses, papelReal: "admin", verComo, papel: verComo === "publico" ? null : verComo };
+  if (ses.papel === "admin" && VER_COMO.includes(verComo)) ses = { ...ses, papelReal: "admin", verComo,
+    papel: verComo === "publico" ? null : verComo.startsWith("campo") ? "campo" : verComo, pode: verComo === "campo-arm" ? ["armacao"] : ["estacas", "armacao"] };
   // papel já normalizado em firebase/conta.js (os nomes antigos viram admin, gestao ou campo)
-  const edicao = ses.papel === "admin", verCron = edicao || ses.papel === "gestao", campo = ses.papel === "campo";
-  document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : campo ? "campo" : "leitura";
+  const edicao = ses.papel === "admin", verCron = edicao || ses.papel === "gestao", campo = ses.papel === "campo", fiscal = ses.papel === "fiscal";
+  document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : campo ? "campo" : fiscal ? "fiscal" : "leitura";
+  // o que lança (o administrador, tudo; o Campo, o que estiver marcado no acesso)
+  const pode = edicao ? ["estacas", "armacao"] : campo ? (ses.pode || []) : [];
+  document.body.dataset.lancaEst = pode.includes("estacas") ? "1" : "";
+  document.body.dataset.lancaArm = pode.includes("armacao") ? "1" : "";
   window.SESSAO = ses;
 
   aviso("Carregando dados do Firebase…");
   const E = await import("../firebase/estacas.js");
   let aoMudar = null;
-  const dados = await E.vigiar({ cronograma: verCron, interno: !!ses.papel }, (parte, d) => aoMudar?.(parte, d));
+  const dados = await E.vigiar({ cronograma: verCron, interno: fiscal ? "fiscal" : !!ses.papel }, (parte, d) => aoMudar?.(parte, d));
   window.FB_DADOS = dados;
   window.FB = { E, edicao, verCron };
-  if (edicao || campo) window.FB_SYNC = E.criarSync(dados.estado, { nivel: edicao ? "admin" : "campo" });
+  if (edicao || campo) window.FB_SYNC = E.criarSync(dados.estado, { nivel: edicao ? "admin" : "campo", autor: { email: ses.email, nome: ses.nome || ses.nomeGoogle || null } });
 
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/dados/fundo.js"));

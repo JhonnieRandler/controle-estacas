@@ -6,7 +6,7 @@ const FBD = window.FB_DADOS || {};
 const MODO = document.body.dataset.modo || "leitura";
 const EDITOR = MODO === "edicao";          // administrador: edita tudo (cadastro, planos, equipamentos, backup)
 const VE_CRON = EDITOR || MODO === "cronograma";   // gestão: vê a tendência e o planejamento
-const CAMPO = EDITOR || MODO === "campo";  // lança apontamentos, interferências, blocos e a armação
+const CAMPO = document.body.dataset.lancaEst === "1";   // lança apontamentos, interferências, blocos e contraventamento
 const INTERNO = MODO !== "leitura";        // qualquer perfil com login: vê observações e equipe
 /* ===================== CONFIGURAÇÃO ===================== */
 // Etapas de execução por tipo de estaca. Edite aqui se a sequência da obra for diferente.
@@ -1251,6 +1251,28 @@ $("#sem-det").addEventListener("click", ev=>{ const c = ev.target.closest("[data
 /* ===================== DETALHE / FORMULÁRIO ===================== */
 // clique numa estaca (planta, listas, 3D): vista explodida para todos; a ficha de apontamentos abre pelo botão dela
 function abrirEstaca(id){ VX.abrir(id); }
+// histórico de uma estaca (Gestão e admin): quem lançou, alterou ou excluiu, com o antes e o depois.
+// Exclusão de apontamento pode ser desfeita por quem lança estacas (volta o apontamento como era).
+const NOME_HIST = { apontamento: "apontamento", armacao: "armação", interferencia: "interferência", blocos: "bloco" };
+const ACAO_HIST = { criar: "lançou", alterar: "alterou", excluir: "excluiu" };
+async function mostrarHistorico(id){
+  const el = $("#hist-l"); if (!el) return;
+  let l; try { l = await window.FB.E.historicoDe(id); } catch(e){ el.textContent = "Não foi possível ler o histórico: " + (e.code || e.message); return; }
+  const js = s => { try { return s ? JSON.parse(s) : null; } catch(e){ return null; } };
+  el.innerHTML = l.length ? `<table class="t-hist"><tbody>${l.map(h=>{
+    const d = js(h.depois) || js(h.antes) || {};
+    const oque = h.tipo === "apontamento" ? `${esc(d.etapa || "")} ${d.data ? "de " + fmtData(d.data) : ""}` : h.tipo === "armacao" ? (d.t || []).map((x,i)=>x?.m ? "T"+(i+1) : "").filter(Boolean).join(", ") + " montado(s)" : "";
+    const desfaz = CAMPO && h.tipo === "apontamento" && h.acao === "excluir" && h.antes && !S.apontamentos.some(a=>a.id===h.item)
+      ? ` <button type="button" class="btn sec sm" data-restaura="${esc(h.id)}">Restaurar</button>` : "";
+    return `<tr><td>${h.em ? h.em.toLocaleDateString("pt-BR") + " " + h.em.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : ""}</td><td><b>${esc(h.porNome || h.por || "—")}</b></td>
+      <td>${ACAO_HIST[h.acao] || h.acao} ${NOME_HIST[h.tipo] || esc(h.tipo)} ${oque}${h.migracao ? ' <span class="muted">(atribuído na migração)</span>' : ""}${desfaz}</td></tr>`; }).join("")}</tbody></table>`
+    : "Nenhuma alteração registrada ainda.";
+  el.querySelectorAll("[data-restaura]").forEach(b=>b.onclick = () => {
+    const h = l.find(x=>x.id===b.dataset.restaura), a = js(h.antes); if (!a) return;
+    if (!confirm(`Restaurar o apontamento ${a.etapa} de ${fmtData(a.data)}?`)) return;
+    S.apontamentos.push(a); salvar(); render(); abrirFicha(id); toast("Apontamento restaurado");
+  });
+}
 function abrirFicha(id, editar, lancar){
   if (!INTERNO){ VX.abrir(id); return; }   // público: só a vista explodida
   C = calcular();
@@ -1308,6 +1330,7 @@ function abrirFicha(id, editar, lancar){
       return h; })()}
     <h3 style="font-size:14px;margin:6px 0">Apontamentos</h3>
     <div style="overflow:auto"><table>${cabApont(false)}<tbody>${aps.map(x=>linhaApont(x,false)).join("") || '<tr><td colspan="14" class="muted">Nenhum apontamento ainda.</td></tr>'}</tbody></table></div>
+    ${VE_CRON ? `<details class="hist" id="hist"><summary>Histórico de alterações (quem lançou e alterou)</summary><div id="hist-l" class="muted">Carregando…</div></details>` : ""}
     ${semForm && CAMPO ? '<div class="info" style="margin-top:14px"><b>Todas as etapas desta estaca estão concluídas.</b> Para corrigir algo, use Editar no apontamento correspondente.</div>' : ""}
     <h3 style="font-size:14px;margin:14px 0 0;${semForm?"display:none":""}">${editar?"Editar apontamento":"Novo apontamento"}</h3>
     <form class="form" id="frm" style="${semForm?"display:none":""}">
@@ -1383,6 +1406,7 @@ function abrirFicha(id, editar, lancar){
     salvar(); render(); abrirFicha(id); toast(editar ? "Apontamento atualizado" : conj.length ? `Contraventamento lançado em ${e.estaca} e ${nomes}` : s.intAtiva && reg.data >= s.intAtiva.data ? "Apontamento lançado · interferência encerrada" : "Apontamento lançado");
   };
   if (!$("#dlg").open) $("#dlg").showModal();
+  $("#hist")?.addEventListener("toggle", ev=>{ if (ev.target.open) mostrarHistorico(id); }, {once:true});
   // vindo do botão "Lançar apontamento" da vista: vai direto ao formulário, já na próxima etapa
   if (lancar && !semForm) requestAnimationFrame(()=>{ frm.scrollIntoView({block:"start", behavior:"smooth"}); frm.querySelector("[name=data]")?.focus({preventScroll:true}); });
 }
@@ -1393,7 +1417,7 @@ $("#dlg-x").onclick = () => $("#dlg").close();
 // A produção aponta, estaca por estaca, cada tramo montado e a espera dele (S.armacao: {estacaId: {t: [{m, e}]}},
 // m = data da montagem, e = data da espera).
 // Só quem tem o papel "produção" ou edita vê e lança (por enquanto).
-const PRODUCAO = CAMPO;   // aponta os tramos de armação
+const PRODUCAO = document.body.dataset.lancaArm === "1";   // aponta os tramos de armação
 // quem vê a planta pintada pela armação e o resumo do Painel: produção, editores e gerentes
 const VE_ARM = INTERNO;
 if (VE_ARM) document.body.dataset.vearm = "1";

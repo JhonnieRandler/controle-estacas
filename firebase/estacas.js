@@ -18,6 +18,8 @@
    controles/estacas/cronograma/base      { dados: JSON }   associação estaca × atividades, pesos e datas  (idem)
    controles/estacas/cronograma/extrato   { dados: JSON }   extrato novo importado (substitui datas/pesos) (idem)
    controles/estacas/publicacoes/{auto}   histórico das cargas grandes (restaurar backup, cronograma base)
+   controles/estacas/historico/{auto}     { em, por, porNome, tipo, acao, alvo, item, antes, depois }  uma linha por alteração,
+                                          gravada na mesma operação; só acrescenta (Gestão e admin leem)
    controles/cronograma/cronograma/atividades   { dados: JSON }  cronograma comum do Painel Gerencial (datas e
                                           pesos de todas as atividades do P6); o app usa as suas pelo ID  (idem)
 
@@ -27,7 +29,7 @@
 import { db } from "./firebase-init.js";
 import { refControle, refColecao, refDoc, atualizarControle, registrarPublicacao } from "./controles.js";
 import {
-  onSnapshot, writeBatch, FieldPath, deleteField, serverTimestamp,
+  onSnapshot, writeBatch, FieldPath, deleteField, serverTimestamp, doc, getDocs, query, where,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 export const ID = "estacas";
@@ -59,7 +61,9 @@ export function vigiar({ cronograma, interno }, aoMudar) {
     ["apontamentos", (cb, erro) => onSnapshot(refColecao(ID, "apontamentos"), (s) => cb(s.docs.map((d) => ({ _id: d.id, ...d.data() }))), erro)],
     ["campo", (cb, erro) => onSnapshot(refColecao(ID, "campo"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
   ];
-  if (interno) fontes.push(["interno", (cb, erro) => onSnapshot(refColecao(ID, "interno"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)]);
+  // fiscal: só a descrição das interferências; os demais perfis com login: todo o texto interno
+  if (interno === "fiscal") fontes.push(["interno", (cb, erro) => onSnapshot(refDoc(ID, "interno", "interferencias"), (d) => cb({ interferencias: d.exists() ? d.data() : {} }), erro)]);
+  else if (interno) fontes.push(["interno", (cb, erro) => onSnapshot(refColecao(ID, "interno"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)]);
   if (cronograma) fontes.push(
     ["planos", (cb, erro) => onSnapshot(refColecao(ID, "planos"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
     ["cronograma", (cb, erro) => onSnapshot(refColecao(ID, "cronograma"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
@@ -128,7 +132,7 @@ function montar(p, cronograma) {
 /* ---------- gravação por diferença ---------- */
 /** Guarda o último estado gravado/recebido e, a cada salvar(S), grava no Firestore só o que mudou. */
 // nivel "campo": grava apontamentos, interferências, blocos e armação (o resto nem entra na conta); "admin": tudo
-export function criarSync(estadoInicial, { nivel = "admin" } = {}) {
+export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
   const soCampo = nivel !== "admin";
   let base = clone(estadoInicial);
   let fila = Promise.resolve();
@@ -137,16 +141,23 @@ export function criarSync(estadoInicial, { nivel = "admin" } = {}) {
     const ops = [], docsTocados = new Set();
     const toca = (ref) => { const k = ref.path; if (!docsTocados.has(k)) { docsTocados.add(k); ops.push((b) => b.set(ref, {}, { merge: true })); } };
     const campo = (ref, ...caminho) => new FieldPath(...caminho);
+    // histórico: uma linha por alteração, na mesma gravação (antes/depois em JSON)
+    const js = (x) => (x == null ? null : JSON.stringify(x));
+    const log = (tipo, acao, alvo, item, antes, depois) => ops.push((b) => b.set(doc(refColecao(ID, "historico")), {
+      em: serverTimestamp(), por: autor.email || null, porNome: autor.nome || null, tipo, acao, alvo: alvo ?? null, item: item ?? null,
+      antes: js(antes), depois: js(depois) }));
+    const acaoDe = (n, v) => (v === undefined || v === null ? "criar" : n === undefined || n === null ? "excluir" : "alterar");
 
     // blocos das raiz e provas de carga: cada chave no seu campo
-    const porChave = (doc, nomeCampo, novo, velho) => {
-      const ref = refDoc(ID, "campo", doc);
+    const porChave = (docId, nomeCampo, novo, velho, tipo = nomeCampo, logNovo = novo, logVelho = velho) => {
+      const ref = refDoc(ID, "campo", docId);
       let mudou = false;
       for (const k of new Set([...Object.keys(novo || {}), ...Object.keys(velho || {})])) {
         const n = novo?.[k], v = velho?.[k];
         if (est(n) === est(v)) continue;
         if (!mudou) { mudou = true; toca(ref); ops.push((b) => b.set(ref, { atualizado_em: serverTimestamp() }, { merge: true })); }
         ops.push((b) => b.update(ref, campo(ref, nomeCampo, k), n === undefined ? deleteField() : clone(n)));
+        log(tipo, acaoDe(logNovo?.[k], logVelho?.[k]), k, null, logVelho?.[k], logNovo?.[k]);
       }
     };
     porChave("armacao", "armacao", S.armacao, base.armacao);
@@ -157,6 +168,7 @@ export function criarSync(estadoInicial, { nivel = "admin" } = {}) {
     const refInt = refDoc(ID, "interno", "apontamentos");
     for (const [id, a] of na) {
       const v = va.get(id);
+      if (est(a) !== est(v)) log("apontamento", v ? "alterar" : "criar", a.estacaId, id, v, a);
       if (est(semPriv(a)) !== est(semPriv(v))) {
         const ref = refDoc(ID, "apontamentos", segDe(a.estacaId)); toca(ref);
         ops.push((b) => b.update(ref, campo(ref, "itens", id), clone(semPriv(a))));
@@ -164,13 +176,14 @@ export function criarSync(estadoInicial, { nivel = "admin" } = {}) {
       if (est(soPriv(a)) !== est(soPriv(v))) { toca(refInt); ops.push((b) => b.update(refInt, campo(refInt, "itens", id), soPriv(a) ? clone(soPriv(a)) : deleteField())); }
     }
     for (const [id, a] of va) if (!na.has(id)) {
+      log("apontamento", "excluir", a.estacaId, id, a, null);
       const ref = refDoc(ID, "apontamentos", segDe(a.estacaId)); toca(ref);
       ops.push((b) => b.update(ref, campo(ref, "itens", id), deleteField()));
       if (soPriv(a)) { toca(refInt); ops.push((b) => b.update(refInt, campo(refInt, "itens", id), deleteField())); }
     }
 
     porChave("blocos", "blocos", S.blocos, base.blocos);
-    porChave("interferencias", "interferencias", intSemObs(S.interferencias), intSemObs(base.interferencias));
+    porChave("interferencias", "interferencias", intSemObs(S.interferencias), intSemObs(base.interferencias), "interferencia", S.interferencias, base.interferencias);
     { // obs das interferências: interno/interferencias, campo obs.<id>
       const n = intObs(S.interferencias), v = intObs(base.interferencias), ref = refDoc(ID, "interno", "interferencias");
       for (const k of new Set([...Object.keys(n), ...Object.keys(v)])) if (n[k] !== v[k]) { toca(ref); ops.push((b) => b.update(ref, campo(ref, "obs", k), n[k] ?? deleteField())); }
@@ -180,18 +193,21 @@ export function criarSync(estadoInicial, { nivel = "admin" } = {}) {
     // cadastro: um documento por segmento, regravado inteiro quando muda
     const porSeg = (lista) => { const m = new Map(); for (const e of lista || []) (m.get(e.segmento) || m.set(e.segmento, []).get(e.segmento)).push(e); return m; };
     const novoCad = porSeg(S.estacas), velhoCad = porSeg(base.estacas);
-    for (const [sg, l] of novoCad) if (est(l) !== est(velhoCad.get(sg)))
+    for (const [sg, l] of novoCad) if (est(l) !== est(velhoCad.get(sg))) {
       ops.push((b) => b.set(refDoc(ID, "cadastro", sg), { estacas: l, atualizado_em: serverTimestamp() }));
+      log("cadastro", velhoCad.has(sg) ? "alterar" : "criar", sg, null, null, null);
+    }
     for (const sg of velhoCad.keys()) if (!novoCad.has(sg)) ops.push((b) => b.delete(refDoc(ID, "cadastro", sg)));
 
     porChave("itens", "itens", S.itensGrupo, base.itensGrupo);
     porChave("equipamentos", "equipamentos", S.equipamentos, base.equipamentos);
 
     // planos e extrato do cronograma: documento inteiro (JSON), apagado quando some
-    const inteiro = (col, doc, novo, velho) => {
+    const inteiro = (col, doc_, novo, velho) => {
       if (est(novo) === est(velho)) return;
-      const ref = refDoc(ID, col, doc);
+      const ref = refDoc(ID, col, doc_);
       ops.push((b) => (novo == null ? b.delete(ref) : b.set(ref, { dados: JSON.stringify(novo), atualizado_em: serverTimestamp() })));
+      log(col === "planos" ? "plano" : "cronograma", acaoDe(novo, velho), doc_, null, null, null);
     };
     inteiro("planos", "raiz", S.plano, base.plano);
     inteiro("planos", "ataque", S.planoAtaque, base.planoAtaque);
@@ -243,6 +259,23 @@ export function criarSync(estadoInicial, { nivel = "admin" } = {}) {
 /* ---------- cronograma ---------- */
 /** Versão pública do cronograma: só o necessário para o avanço ponderado e o previsto da baseline
     (pesos e datas da baseline). Sem nomes de atividades, sem tendência. */
+/** Histórico de uma estaca (ou bloco/chave), do mais novo para o mais antigo. Só Gestão e admin conseguem ler. */
+export async function historicoDe(alvo) {
+  const s = await getDocs(query(refColecao(ID, "historico"), where("alvo", "==", alvo)));
+  return s.docs.map((d) => ({ id: d.id, ...d.data(), em: d.data().em?.toDate?.() || null }))
+    .sort((a, b) => (b.em || 0) - (a.em || 0));
+}
+/** Uma vez, pelo administrador: linhas de histórico "criar" para o que já existia (autor atribuído). */
+export async function migrarAutores(linhas) {
+  for (let i = 0; i < linhas.length; i += 450) {
+    const b = writeBatch(db);
+    for (const l of linhas.slice(i, i + 450)) b.set(doc(refColecao(ID, "historico")), { em: serverTimestamp(), migracao: true, acao: "criar", item: null, antes: null, ...l,
+      depois: l.depois == null ? null : JSON.stringify(l.depois) });
+    await b.commit();
+  }
+  return linhas.length;
+}
+
 export function resumoPublico(crono) {
   // cp: curva diária da linha de base no P6 (a da tendência continua restrita)
   const ativ = (o, comIni) => o && ({ id: o.id, peso: o.peso, bl_fim: o.bl_fim, ...(comIni ? { bl_ini: o.bl_ini } : {}), ...(o.cp ? { cp: o.cp } : {}) });

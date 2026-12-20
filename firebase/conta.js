@@ -39,8 +39,12 @@ auth.languageCode = "pt-BR";
 export const PAPEIS = {
   admin: "Administrador (edita tudo e gerencia acessos)",
   gestao: "Gestão (vê tudo, inclusive a tendência e o planejamento, sem editar)",
-  campo: "Campo (lança apontamentos, interferências e a armação)",
+  campo: "Campo (lança o que estiver marcado: estacas e/ou armação)",
+  fiscal: "Fiscal (vê o executado e as medidas, sem planejamento nem texto interno)",
 };
+// o que o Campo pode lançar (acessos/{e-mail}.pode); sem a lista, tudo (acessos antigos)
+export const LANCAMENTOS = { estacas: "Estacas (apontamentos, interferências, blocos)", armacao: "Armação (tramos)" };
+const podeDe = (a) => (normPapel(a?.papel) === "campo" ? (Array.isArray(a.pode) ? a.pode : Object.keys(LANCAMENTOS)) : []);
 export const LEGADO = { editor: "admin", cronograma: "gestao", gerente: "gestao", producao: "campo" };
 export const normPapel = (p) => LEGADO[p] || (PAPEIS[p] ? p : null);
 // quem vê o Painel Gerencial: administradores, os antigos gerentes e quem tem a marcação
@@ -55,9 +59,9 @@ export const usuarioAtual = () => new Promise((ok) => { const fim = onAuthStateC
 
 /** {papel, nome} do usuário logado (sem documento ou sem permissão = sem acesso). */
 async function acessoDe(u) {
-  try { const d = await getDoc(refAcesso(u.email)); if (d.exists()) { const a = d.data(); return { papel: normPapel(a.papel), gerencial: veGerencial(a), nome: a.nome || null }; } }
+  try { const d = await getDoc(refAcesso(u.email)); if (d.exists()) { const a = d.data(); return { papel: normPapel(a.papel), gerencial: veGerencial(a), pode: podeDe(a), nome: a.nome || null }; } }
   catch (e) { /* sem permissão de ler: trata como sem acesso */ }
-  return { papel: null, gerencial: false, nome: null };
+  return { papel: null, gerencial: false, pode: [], nome: null };
 }
 
 /** Pedido de acesso do próprio usuário (ou null). */
@@ -126,12 +130,13 @@ export async function responderPedido(email, aceitar, papel, nome, resposta) {
   await b.commit();
 }
 export async function listarAcessos() {
-  return (await getDocs(collection(db, "acessos"))).docs.map((d) => ({ email: d.id, ...d.data(), papelBruto: d.data().papel, papel: normPapel(d.data().papel), gerencial: veGerencial(d.data()) }))
+  return (await getDocs(collection(db, "acessos"))).docs.map((d) => ({ email: d.id, ...d.data(), papelBruto: d.data().papel, papel: normPapel(d.data().papel), gerencial: veGerencial(d.data()), pode: podeDe(d.data()) }))
     .sort((a, b) => a.email.localeCompare(b.email));
 }
-export async function salvarAcesso(email, papel, nome, gerencial = false) {
+export async function salvarAcesso(email, papel, nome, gerencial = false, pode = null) {
   if (!PAPEIS[papel]) throw new Error("papel inválido");
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(norm(email))) throw new Error("e-mail inválido");
-  await setDoc(refAcesso(email), { papel, nome: nome || null, gerencial: papel === "admin" || !!gerencial, por: norm(auth.currentUser?.email), em: serverTimestamp() });
+  await setDoc(refAcesso(email), { papel, nome: nome || null, gerencial: papel === "admin" || !!gerencial,
+    ...(papel === "campo" ? { pode: (pode || Object.keys(LANCAMENTOS)).filter((k) => LANCAMENTOS[k]) } : {}), por: norm(auth.currentUser?.email), em: serverTimestamp() });
 }
 export const removerAcesso = (email) => deleteDoc(refAcesso(email));
