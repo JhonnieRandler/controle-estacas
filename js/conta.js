@@ -9,8 +9,8 @@ const marcar = (sim) => { try { MARCAS_CONTA.forEach((k) => (sim ? localStorage.
 const URL_ACESSOS = "https://jhonnierandler.github.io/controles/#acessos";   // os acessos ficam na página de controles
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const fb = () => import("../firebase/conta.js");
-const NOME_PAPEL = { admin: "administrador", gestao: "gestão", campo: "campo", fiscal: "fiscal" };
-const PAPEL_LONGO = { admin: "Administrador (edita tudo e gerencia acessos)", gestao: "Gestão (vê tudo, inclusive a tendência e o planejamento, sem editar)", campo: "Campo (lança o que estiver marcado: estacas e/ou armação)", fiscal: "Fiscal (vê o executado e as medidas, sem planejamento nem texto interno)" };
+const NOME_PAPEL = { admin: "administrador", gestao: "gestão", campo: "produção", fiscal: "fiscal" };
+const PAPEL_LONGO = { admin: "Administrador (edita tudo e gerencia acessos)", gestao: "Gestão (vê tudo, inclusive a tendência e o planejamento, sem editar)", campo: "Produção (lança o que estiver marcado: estacas, armação e/ou concretagem)", fiscal: "Fiscal (vê o executado e as medidas, sem planejamento nem texto interno)" };
 const LEGADO = { editor: "admin", cronograma: "gestao", gerente: "gestao", producao: "campo" };   // pedidos antigos
 const longo = (p) => PAPEL_LONGO[LEGADO[p] || p] || p;
 const PEDIVEIS = ["campo", "gestao", "admin"];   // os perfis não são uma escada: o pedido troca o acesso atual
@@ -101,7 +101,7 @@ export function montar(ses, { comV = (u) => u } = {}) {
     document.getElementById("contaSub").innerHTML = `${esc(ses.email)}<br>Acesso atual: <b>${esc(ses.papel ? longo(ses.papel) : "só o Painel")}</b>`
       + (ses.papel === "admin" ? `<br><a href="${URL_ACESSOS}" target="_blank" rel="noopener">Gerenciar acessos (página de controles)</a>` : "")
       + (ses.papel === "admin" || ses.papelReal === "admin" ? `<label class="verComo">Ver o app como
-        <select id="selVerComo">${[["", "Administrador (você)"], ["gestao", "Gestão"], ["campo", "Campo (estacas e armação)"], ["campo-arm", "Campo (só armação)"], ["fiscal", "Fiscal"], ["publico", "Público (sem login)"]]
+        <select id="selVerComo">${[["", "Administrador (você)"], ["gestao", "Gestão"], ["campo", "Produção (tudo)"], ["campo-arm", "Produção (armação e concretagem)"], ["fiscal", "Fiscal"], ["publico", "Público (sem login)"]]
           .map(([v, n]) => `<option value="${v}"${(ses.verComo || "") === v ? " selected" : ""}>${n}</option>`).join("")}</select>
         <span class="sub">Só nesta aba; nada muda nos acessos.</span></label>` : "");
     document.getElementById("selVerComo")?.addEventListener("change", (ev) => verComo(ev.target.value));

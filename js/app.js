@@ -7,6 +7,10 @@ const MODO = document.body.dataset.modo || "leitura";
 const EDITOR = MODO === "edicao";          // administrador: edita tudo (cadastro, planos, equipamentos, backup)
 const VE_CRON = EDITOR || MODO === "cronograma";   // gestão: vê a tendência e o planejamento
 const CAMPO = document.body.dataset.lancaEst === "1";   // lança apontamentos, interferências, blocos e contraventamento
+const ET_CONC = new Set(["R4", "M5"]);                    // injeção de argamassa e concretagem
+// quem tem só a marcação Concretagem lança e corrige apenas essas etapas
+const CONCRETA = CAMPO || document.body.dataset.lancaConc === "1";
+const podeEt = et => CAMPO || (CONCRETA && ET_CONC.has(et));
 const INTERNO = MODO !== "leitura";        // qualquer perfil com login: vê observações e equipe
 /* ===================== CONFIGURAÇÃO ===================== */
 // Etapas de execução por tipo de estaca. Edite aqui se a sequência da obra for diferente.
@@ -1041,12 +1045,18 @@ function renderEstacas(){
   }).sort((a,b)=>ordSeg(a.segmento,b.segmento) || ordSeg(a.estaca,b.estaca));
   $("#f-count").textContent = `${lista.length} estacas`;
   const pill = s => `<span class="pill ${s==="Concluída"?"ok":s==="Em execução"?"run":s==="Interferência"?"bad":"todo"}">${s}</span>`;
-  $("#t-estacas").innerHTML = `<thead><tr><th>Seg.</th><th>Estaca</th><th>Tipo</th><th>Bloco/Eixo</th><th>Status</th><th>Etapas</th><th>Próxima etapa</th><th class="num">Arras. (m)</th><th class="num">Pé camisa proj./real</th><th class="num">Pé pino proj./real</th><th>Execução baseline</th>${VE_CRON ? "<th>Execução tendência</th>" : ""}<th>Último apont.</th></tr></thead><tbody>${
+  // volume real por estaca: soma dos apontamentos de injeção/concretagem
+  const volReal = new Map();
+  for (const a of S.apontamentos) if (ET_CONC.has(a.etapa) && a.volume) volReal.set(a.estacaId, (volReal.get(a.estacaId) || 0) + a.volume);
+  const vol = e => { const r = volReal.get(e.id); if (!r) return `${fmt(e.vol_total)} / –`;
+    const d = e.vol_total ? r / e.vol_total - 1 : 0;
+    return `${fmt(e.vol_total)} / <b>${fmt(r)}</b>${e.vol_total ? ` <span class="${Math.abs(d) > .1 ? (d > 0 ? "neg" : "pos") : "muted"}">${d > 0 ? "+" : ""}${fmt(d*100, 0)}%</span>` : ""}`; };
+  $("#t-estacas").innerHTML = `<thead><tr><th>Seg.</th><th>Estaca</th><th>Tipo</th><th>Bloco/Eixo</th><th>Status</th><th>Etapas</th><th>Próxima etapa</th><th class="num">Arras. (m)</th><th class="num">Pé camisa proj./real</th><th class="num">Pé pino proj./real</th><th class="num" title="Argamassa (raiz) ou concreto (metálicas): projeto / real e a diferença">Concreto proj./real (m³)</th><th>Execução baseline</th>${VE_CRON ? "<th>Execução tendência</th>" : ""}<th>Último apont.</th></tr></thead><tbody>${
     lista.map(e=>{ const s = C.statusEst[e.id], p = PESO.get(e.id); return `<tr class="click" data-id="${esc(e.id)}">
       <td>${esc(nomeSegmento(e.segmento))}</td><td><b>${esc(e.estaca)}</b></td><td><span class="tipo-dot" style="background:${tipoCor(e)}"></span>${tipoNome(e)}</td><td>${esc(e.bloco_eixo)}</td>
       <td>${pill(s.status)}</td><td><div class="bar" style="width:90px;display:inline-flex;vertical-align:middle"><i style="width:${s.pct*100}%;background:var(--ok)"></i></div> ${s.nConcl}/${s.nEtapas}</td>
       <td>${s.proxEtapa?esc(s.proxEtapa.nome):"—"}</td><td class="num">${fmt(e.cota_arrasamento_m)}</td>
-      <td class="num">${fmt(e.cota_pe_camisa_m)} / <b>${fmt(s.cotaCamisa)}</b></td><td class="num">${fmt(e.cota_pe_pino_m)} / <b>${fmt(s.cotaPino)}</b></td>
+      <td class="num">${fmt(e.cota_pe_camisa_m)} / <b>${fmt(s.cotaCamisa)}</b></td><td class="num">${fmt(e.cota_pe_pino_m)} / <b>${fmt(s.cotaPino)}</b></td><td class="num">${vol(e)}</td>
       <td>${p?`${fmtData(p.exBl[0])} – ${fmtData(p.exBl[1])}`:""}</td>${VE_CRON ? `<td>${p?`${fmtData(p.exTd[0])} – ${fmtData(p.exTd[1])}`:""}</td>` : ""}<td>${fmtData(s.ultima)}</td></tr>`; }).join("")
   }</tbody>`;
 }
@@ -1115,7 +1125,7 @@ function linhaApont(a, comEstaca){
     <td>${esc(a.hi||"")}–${esc(a.hf||"")}</td><td class="num">${fmt(r.horas,2)}</td><td class="num">${fmt(r.cotaIni)}</td><td class="num">${fmt(a.cota)}</td><td class="num">${fmt(r.metros)}</td>
     <td class="num">${fmt(r.prod)}</td><td class="num">${fmt(a.volume)}</td><td>${esc(nomeEquip(a))}</td><td>${esc(a.equipe||"")}</td><td>${a.concluida?"✔":""}</td>
     <td style="white-space:normal;min-width:140px">${esc(a.obs||"")}</td>
-    <td>${CAMPO ? `<button class="btn sec sm" data-edit="${a.id}">Editar</button> <button class="btn danger sm" data-del="${a.id}">Excluir</button>` : ""}</td></tr>`;
+    <td>${podeEt(a.etapa) ? `<button class="btn sec sm" data-edit="${a.id}">Editar</button> <button class="btn danger sm" data-del="${a.id}">Excluir</button>` : ""}</td></tr>`;
 }
 const cabApont = comEstaca => `<thead><tr><th>Data</th>${comEstaca?"<th>Estaca</th>":""}<th>Etapa</th><th>Horário</th><th class="num">Horas</th><th class="num">Cota ini.</th><th class="num">Cota fim</th><th class="num">Metros</th><th class="num">m/h</th><th class="num">Vol. m³</th><th>Equipamento</th><th>Equipe</th><th>Concl.</th><th>Obs.</th><th></th></tr></thead>`;
 
@@ -1285,7 +1295,7 @@ function abrirFicha(id, editar, lancar){
   aps.forEach(x=>{ if (x.concluida && !conclPor[x.etapa]) conclPor[x.etapa] = x; });
   // bloqueada: já existe apontamento de conclusão; só é liberada ao editar um apontamento válido da própria etapa
   const bloqueada = t => !!conclPor[t] && !(editar && editar.etapa===t && !C.res[editar.id]?.invalido);
-  const livres = ets.filter(t=>!bloqueada(t.id));
+  const livres = ets.filter(t=>!bloqueada(t.id) && podeEt(t.id));
   const a = editar || {data: hoje(), etapa: (livres.find(t=>t.id===s.proxEtapa?.id) || livres[0] || ets[0]).id};
   const tipoE = e.tipo==="RAIZ" ? "RAIZ" : "METALICA";
   const ultimoEquip = [...S.apontamentos].reverse().find(x=>x.etapa===a.etapa && S.equipamentos[x.equipamentoId] && S.equipamentos[x.equipamentoId].ativo!==false && (S.estacas.find(y=>y.id===x.estacaId)?.tipo==="RAIZ") === (tipoE==="RAIZ"));
@@ -1297,7 +1307,7 @@ function abrirFicha(id, editar, lancar){
   if (eqAtual.startsWith("txt:")) eqOpts.push([eqAtual, eqAtual.slice(4) + " (sem cadastro)"]);
   $("#dlg-t").innerHTML = `${esc(e.estaca)} <span class="muted" style="font-weight:400">· ${tipoNome(e)} · Segmento ${esc(nomeSegmento(e.segmento))} · ${esc(e.bloco_eixo)}</span>`;
   const sp = (l,v) => `<div><span>${l}</span>${v}</div>`;
-  const semForm = !CAMPO || (!editar && !livres.length);
+  const semForm = !CONCRETA || (editar ? !podeEt(editar.etapa) : !livres.length);
   $("#dlg-b").innerHTML = `
     <div style="text-align:right;margin:-4px 0 8px"><button type="button" class="btn sec sm" id="ficha-vx">Vista explodida 3D</button></div>
     <div class="specs">
@@ -1334,7 +1344,7 @@ function abrirFicha(id, editar, lancar){
     ${semForm && CAMPO ? '<div class="info" style="margin-top:14px"><b>Todas as etapas desta estaca estão concluídas.</b> Para corrigir algo, use Editar no apontamento correspondente.</div>' : ""}
     <h3 style="font-size:14px;margin:14px 0 0;${semForm?"display:none":""}">${editar?"Editar apontamento":"Novo apontamento"}</h3>
     <form class="form" id="frm" style="${semForm?"display:none":""}">
-      <label>Etapa<select name="etapa">${ets.map(t=>`<option value="${t.id}" ${t.id===a.etapa?"selected":""} ${bloqueada(t.id)?"disabled":""}>${t.id} – ${esc(t.nome)}${bloqueada(t.id)?" (concluída)":""}</option>`).join("")}</select></label>
+      <label>Etapa<select name="etapa">${ets.map(t=>`<option value="${t.id}" ${t.id===a.etapa?"selected":""} ${bloqueada(t.id)||!podeEt(t.id)?"disabled":""}>${t.id} – ${esc(t.nome)}${bloqueada(t.id)?" (concluída)":!podeEt(t.id)?" (sem permissão)":""}</option>`).join("")}</select></label>
       <label>Data<input type="date" name="data" value="${esc(a.data||"")}" required></label>
       <label>Hora início<input type="time" name="hi" value="${esc(a.hi||"")}"></label>
       <label>Hora fim<input type="time" name="hf" value="${esc(a.hf||"")}"></label>
@@ -1557,7 +1567,7 @@ const VX = {
         ${s.curaFim ? `<span>Cura ${s.curado ? "concluída em" : "até"} <b>${fmtData(s.curaFim)}</b></span>` : ""}
         ${s.intAtiva ? `<span class="neg">Interferência desde <b>${fmtData(s.intAtiva.data)}</b></span>` : ""}
         ${b ? `<span>Bloco ${esc(b.nome)}: <b>${esc(b.status)}</b></span>` : ""}
-        <span class="vx-acoes">${b ? `<button type="button" class="btn sec sm" id="vx-bloco">Ver bloco ${esc(b.nome)}</button>` : ""}<button type="button" class="btn sec sm" id="vx-exp">Montar</button>${INTERNO ? `<button type="button" class="btn sm" id="vx-ficha">${CAMPO ? "Lançar apontamento" : "Ver apontamentos"}</button>` : ""}</span></div>
+        <span class="vx-acoes">${b ? `<button type="button" class="btn sec sm" id="vx-bloco">Ver bloco ${esc(b.nome)}</button>` : ""}<button type="button" class="btn sec sm" id="vx-exp">Montar</button>${INTERNO ? `<button type="button" class="btn sm" id="vx-ficha">${CONCRETA ? "Lançar apontamento" : "Ver apontamentos"}</button>` : ""}</span></div>
       <div class="vx-wrap" id="vx-wrap"><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Arraste para girar · role ou use dois dedos para aproximar · diâmetros ampliados para leitura; comprimentos e cotas reais.</div>
       <div style="overflow:auto"><table class="vx-tab"><thead><tr><th>Etapa</th><th>Situação</th><th>Executado / projeto</th><th>Equipamento</th></tr></thead><tbody>
@@ -1573,7 +1583,7 @@ const VX = {
       <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc(e.documento || "")}</div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
-    if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id, null, CAMPO);
+    if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id, null, CONCRETA);
     if (b) $("#vx-bloco").onclick = () => this.abrirBloco(s.bloco);
     const ed = $("#vx-arm-ed"); if (ed) ed.onclick = () => { this.armEditar = !this.armEditar; this.abrir(id, true); };
     $("#dlg-b").querySelectorAll(".vx-arm .tb[data-k]").forEach(b=>b.onclick = () => {

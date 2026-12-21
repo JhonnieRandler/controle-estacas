@@ -44,14 +44,15 @@ async function iniciar() {
   let ses = await lerSessao();
   let verComo = null; try { verComo = sessionStorage.getItem("estacas.verComo"); } catch (e) {}
   if (ses.papel === "admin" && VER_COMO.includes(verComo)) ses = { ...ses, papelReal: "admin", verComo,
-    papel: verComo === "publico" ? null : verComo.startsWith("campo") ? "campo" : verComo, pode: verComo === "campo-arm" ? ["armacao"] : ["estacas", "armacao"] };
+    papel: verComo === "publico" ? null : verComo.startsWith("campo") ? "campo" : verComo, pode: verComo === "campo-arm" ? ["armacao", "concretagem"] : ["estacas", "armacao", "concretagem"] };
   // papel já normalizado em firebase/conta.js (os nomes antigos viram admin, gestao ou campo)
   const edicao = ses.papel === "admin", verCron = edicao || ses.papel === "gestao", campo = ses.papel === "campo", fiscal = ses.papel === "fiscal";
   document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : campo ? "campo" : fiscal ? "fiscal" : "leitura";
   // o que lança (o administrador, tudo; o Campo, o que estiver marcado no acesso)
-  const pode = edicao ? ["estacas", "armacao"] : campo ? (ses.pode || []) : [];
+  const pode = edicao ? ["estacas", "armacao", "concretagem"] : campo ? (ses.pode || []) : [];
   document.body.dataset.lancaEst = pode.includes("estacas") ? "1" : "";
   document.body.dataset.lancaArm = pode.includes("armacao") ? "1" : "";
+  document.body.dataset.lancaConc = pode.includes("concretagem") ? "1" : "";
   window.SESSAO = ses;
 
   aviso("Carregando dados do Firebase…");
