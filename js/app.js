@@ -35,6 +35,18 @@ const ETAPAS = {
   ]
 };
 const etapaCronograma = tipo => ETAPAS[tipo].find(t=>t.cronograma);
+// Campanha de provas de carga (DWG-00273 a 00276, rev. 00): tag -> estaca. Não pesa no avanço; o peso das
+// provas segue nas atividades do cronograma (P6), lançadas à parte.
+const ENSAIOS = Object.entries({
+  "01A": {PCE1:"0-D2", PDA01:"2-G", PDA01Rz:"B2-6"},
+  "01B": {PDA02:"6-B", PDA03:"6-F", PDA04:"10-C", PDA05:"10-G", PDA06:"15-B", PDA07:"15-F", PDA08:"20-C", PDA09:"20-G"},
+  "02": {PCE2:"39-D", PDA10:"25-B", PDA11:"25-F", PDA12:"30-B", PDA13:"30-G", PDA14:"35-C", PDA15:"35-F", PDA16:"39-B",
+    PDA17:"39-G", PDA18:"43-C", PDA19:"43-G", PDA20:"46-D", PDA21:"46-G"},
+  "03": {PDA22:"49-C", PDA23:"49-F", PDA24:"53-E"},
+}).flatMap(([sg, m])=>Object.entries(m).map(([tag, est])=>({tag, estacaId: sg+"|"+est, segmento: sg,
+  tipo: tag.startsWith("PCE") ? "PCE" : "PDA", doc: {"01A":"DWG-00273","01B":"DWG-00274","02":"DWG-00275","03":"DWG-00276"}[sg]})));
+const ENSAIO_NOME = {PDA: "Prova de carga dinâmica", PCE: "Prova de carga estática"};
+const ensaiosDe = id => ENSAIOS.filter(x=>x.estacaId===id);
 // Cura automática: CURA_DIAS dias após a conclusão da injeção da estaca e da concretagem do bloco
 const CURA_DIAS = 3;
 // Etapas do bloco das estacas raiz, lançadas por bloco (aba Estacas). Pesos: atividades do grupo no cronograma.
@@ -123,6 +135,7 @@ S.apontamentos ||= []; S.armacao ||= {};
 }
 S.equipamentos ||= {};   // equipamentos cadastrados (aba Dados): {id: {nome, tipo, ativo}}
 S.itensGrupo ||= {};   // provas de carga das metálicas: {atividadeId: {data}}
+S.ensaios ||= {};      // provas de carga da campanha: {tag: {data}}
 S.blocos ||= {};       // etapas dos blocos das estacas raiz: {"seg|bloco": {ARR, FORMA, ARMCONC}} (datas de conclusão)
 { // migração: arrasamento lançado por estaca raiz (RA) passa a ser do bloco
   const raizBloco = new Map(S.estacas.filter(e=>e.tipo==="RAIZ").map(e=>[e.id, e.segmento+"|"+e.bloco_eixo]));
@@ -291,7 +304,7 @@ function salvar(){
 }
 // alguém gravou no Firebase (ou outra aba): atualiza a tela ao vivo
 window.aoAtualizarDados = novo => {
-  Object.assign(S, novo); S.itensGrupo ||= {}; S.blocos ||= {}; S.apontamentos ||= []; S.equipamentos ||= {}; S.armacao ||= {};
+  Object.assign(S, novo); S.itensGrupo ||= {}; S.blocos ||= {}; S.ensaios ||= {}; S.apontamentos ||= []; S.equipamentos ||= {}; S.armacao ||= {};
   render();
   if (!$("#rel").hidden) renderRelatorio();
 };
@@ -434,7 +447,7 @@ $("#btnTema").onclick = () => {
 function render(){
   C = calcular();
   preencherSegmentos();
-  renderFonte(); renderPainel(); renderEstacas(); renderBlocos(); renderItens(); renderLanc(); renderDados(); renderArm();
+  renderFonte(); renderPainel(); renderEstacas(); renderBlocos(); renderEnsaios(); renderItens(); renderLanc(); renderDados(); renderArm();
   if (abaAtual==="semana") renderSemana();
   if (abaAtual==="sim") renderSim(); else pararSim();
 }
@@ -849,6 +862,10 @@ function renderMapa(sel, info){
     const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s), ar = modoArm ? armacaoDe(e, s) : null;
     o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)${ar ? ` · armação: ${ARM_NOME[ar.estado]} (${ar.np}/${ar.n} tramos)` : ""}</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${ar ? corArm[ar.estado] : corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
   }
+  for (const x of ENSAIOS){ const p = P.get(x.estacaId), e = es.find(y=>y.id===x.estacaId); if (!p || !e) continue;
+    const r = raio[tipoChave(e)] * 2.2, c = x.tipo==="PCE" ? "#d63cc8" : "#e0413a", feito = !!S.ensaios[x.tag];
+    o += `<g class="ensaio" pointer-events="none"><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(r)}" fill="${feito ? c : "none"}" fill-opacity=".22" stroke="${c}" stroke-width=".22" ${feito ? "" : 'stroke-dasharray=".6 .4"'}/>
+      <text x="${f(p.x + r*.75)}" y="${f(p.y - r*.75)}" font-size="1.3" font-weight="700" fill="${c}">${x.tag}</text></g>`; }
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
   const recorte = [AREA_NOME[info.area], DISC_NOME[info.disc], nomeSegs(info.seg)].filter(Boolean).join(" · ");
@@ -1100,6 +1117,24 @@ function mudarDataBloco(ev){
 }
 $("#t-blocos").addEventListener("change", mudarDataBloco);
 $("#dlg-b").addEventListener("change", mudarDataBloco);
+function renderEnsaios(){
+  const fsg = $("#f-seg").value, lista = ENSAIOS.filter(x=>!fsg || x.segmento===fsg);
+  const feitos = lista.filter(x=>S.ensaios[x.tag]).length;
+  $("#ens-res").textContent = `${feitos} de ${lista.length} executadas`;
+  $("#t-ensaios").innerHTML = `<thead><tr><th>Ensaio</th><th>Tipo</th><th>Seg.</th><th>Estaca</th><th>Situação da estaca</th><th>Projeto</th><th>Executada em</th></tr></thead><tbody>${
+    lista.map(x=>{ const e = estacaPorId(x.estacaId), s = e && C.statusEst[e.id];
+      return `<tr><td><b class="tag-${x.tipo}">${x.tag}</b></td><td>${ENSAIO_NOME[x.tipo]}</td><td>${esc(nomeSegmento(x.segmento))}</td>
+      <td>${e ? `<a href="#" data-est="${esc(e.id)}">${esc(e.estaca)}</a>` : esc(x.estacaId.split("|")[1]) + ' <span class="muted">(fora do cadastro)</span>'}</td>
+      <td>${s ? esc(s.status) : "–"}</td><td>${x.doc}</td>
+      <td><input type="date" data-ensaio="${x.tag}" value="${esc(S.ensaios[x.tag]?.data || "")}" ${CAMPO ? "" : "disabled"}></td></tr>`; }).join("")
+  }</tbody>`;
+}
+$("#t-ensaios").addEventListener("change", ev=>{
+  const i = ev.target.closest("[data-ensaio]"); if (!i) return;
+  if (i.value) S.ensaios[i.dataset.ensaio] = {data: i.value}; else delete S.ensaios[i.dataset.ensaio];
+  salvar(); render(); toast(i.value ? `${i.dataset.ensaio} executada em ${fmtData(i.value)}` : `${i.dataset.ensaio}: data removida`);
+});
+$("#t-ensaios").addEventListener("click", ev=>{ const a = ev.target.closest("[data-est]"); if (a){ ev.preventDefault(); abrirEstaca(a.dataset.est); } });
 function renderItens(){
   const fsg = $("#f-seg").value;
   const lista = EXTRAS.filter(x=>!fsg || x.segmento===fsg);
@@ -1115,7 +1150,7 @@ $("#t-itens").addEventListener("change", ev=>{
   salvar(); C = calcular(); renderPainel(); toast(i.value ? "Item concluído" : "Conclusão removida");
 });
 ["#f-busca","#f-tipo","#f-status"].forEach(s=>$(s).addEventListener("input", renderEstacas));
-$("#f-seg").addEventListener("input", ()=>{ renderEstacas(); renderBlocos(); renderItens(); });
+$("#f-seg").addEventListener("input", ()=>{ renderEstacas(); renderBlocos(); renderEnsaios(); renderItens(); });
 $("#t-estacas").addEventListener("click", ev=>{ const tr = ev.target.closest("tr[data-id]"); if(tr) abrirEstaca(tr.dataset.id); });
 
 function nomeEtapa(id){ for(const t in ETAPAS){ const x = ETAPAS[t].find(e=>e.id===id); if(x) return x.nome; } return id; }
@@ -1263,7 +1298,7 @@ $("#sem-det").addEventListener("click", ev=>{ const c = ev.target.closest("[data
 function abrirEstaca(id){ VX.abrir(id); }
 // histórico de uma estaca (Gestão e admin): quem lançou, alterou ou excluiu, com o antes e o depois.
 // Exclusão de apontamento pode ser desfeita por quem lança estacas (volta o apontamento como era).
-const NOME_HIST = { apontamento: "apontamento", armacao: "armação", interferencia: "interferência", blocos: "bloco" };
+const NOME_HIST = { apontamento: "apontamento", armacao: "armação", interferencia: "interferência", blocos: "bloco", ensaio: "prova de carga" };
 const ACAO_HIST = { criar: "lançou", alterar: "alterou", excluir: "excluiu" };
 async function mostrarHistorico(id){
   const el = $("#hist-l"); if (!el) return;
@@ -1319,6 +1354,7 @@ function abrirFicha(id, editar, lancar){
       ${sp(e.tipo==="RAIZ"?"Trecho no folhelho Ø350":"Comprimento do pino", `${fmt(e.tipo==="RAIZ"?e.comp_trecho_folhelho_m:e.comp_pino_m)} m`)}
       ${sp(e.tipo==="RAIZ"?"Volume argamassa":"Volume concreto (estaca + pino)", `${fmt(e.vol_total)} m³`)}
       ${sp("Carga de trabalho", e.carga_trabalho_kN!=null?`${fmt(e.carga_trabalho_kN,0)} kN`:"–")}
+      ${ensaiosDe(e.id).map(x=>sp(`${x.tag} · ${ENSAIO_NOME[x.tipo]}`, S.ensaios[x.tag] ? `executada em ${fmtData(S.ensaios[x.tag].data)}` : "programada")).join("")}
       ${sp("Documento", esc(e.documento||"–"))}
     </div>
     ${(()=>{ const p = PESO.get(e.id); if(!p) return "";
@@ -1961,7 +1997,7 @@ $("#i-rest").onchange = async ev => {
     if (!Array.isArray(d.estacas) || !Array.isArray(d.apontamentos)) throw new Error("formato");
     if (!EDITOR) return alert("Sem acesso de edição.");
     if (!confirm(`Gravar no Firebase o backup com ${d.estacas.length} estacas e ${d.apontamentos.length} apontamentos?\n\nIsto SUBSTITUI os dados de todos (cadastro, apontamentos, blocos, planos e extrato do cronograma).`)) return;
-    S = d; S.itensGrupo ||= {}; S.blocos ||= {}; S.seedVersao = SEED_VERSAO;
+    S = d; S.itensGrupo ||= {}; S.blocos ||= {}; S.ensaios ||= {}; S.seedVersao = SEED_VERSAO;
     toast("Gravando no Firebase…");
     await salvar();
     window.FB?.E.registrar({tipo: "restaurar backup", quantidade: d.apontamentos.length, arquivos: [f.name]}).catch(()=>{});

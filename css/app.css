@@ -498,3 +498,4 @@ button.btn.ic svg{width:16px;height:16px;flex:none}
 /* lista de equipamentos (Administração) rola dentro do cartão no celular */
 #eq-lista{overflow-x:auto}
 #t-estacas .neg{color:var(--bad);font-weight:600}#t-estacas .pos{color:var(--warn,#c47f17);font-weight:600}
+#t-ensaios .tag-PDA{color:#e0413a}#t-ensaios .tag-PCE{color:#d63cc8}

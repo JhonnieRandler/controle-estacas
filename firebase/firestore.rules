@@ -9,7 +9,7 @@ rules_version = '2';
 //   papel "fiscal" ............. + lê a descrição das interferências; não lê planejamento nem texto interno
 //   papel "campo" (Produção) ... + lê o texto interno das estacas (observações e equipe) e grava o que estiver
 //                                marcado em acessos/{e-mail}.pode: "estacas" (apontamentos, interferências,
-//                                blocos), "armacao" (tramos) e/ou "concretagem" (apontamentos de injeção e
+//                                blocos, provas de carga), "armacao" (tramos) e/ou "concretagem" (apontamentos de injeção e
 //                                concretagem; a etapa é conferida no app e fica no histórico); sem a lista, tudo
 //   papel "gestao" ............. + lê tudo (cronograma, planos, texto interno), sem gravar nada
 //   papel "admin" .............. + grava tudo e gerencia a lista de acessos (coleção acessos)
@@ -151,7 +151,7 @@ service cloud.firestore {
           // registrado no histórico. Se precisar travar no servidor, separar os apontamentos por etapa.
           || (controle == 'estacas' && podeLancar('concretagem') && subcolecao in ['apontamentos', 'interno'])
           || (controle == 'estacas' && podeLancar('estacas') && (subcolecao in ['apontamentos', 'interno']
-              || (subcolecao == 'campo' && id in ['interferencias', 'blocos'])))
+              || (subcolecao == 'campo' && id in ['interferencias', 'blocos', 'ensaios'])))
           || (controle == 'estacas' && podeLancar('armacao') && subcolecao == 'campo' && id == 'armacao');
       }
     }

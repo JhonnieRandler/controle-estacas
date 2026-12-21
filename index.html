@@ -26,13 +26,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.21m",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.21m",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.21m",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.21m"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.21n",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.21n",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.21n",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.21n"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.21m">
+<link rel="stylesheet" href="css/app.css?v=2026.12.21n">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -43,7 +43,7 @@
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.21m"></script>
+<script src="js/esqueleto.js?v=2026.12.21n"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -187,8 +187,12 @@
       <p class="muted" style="margin-top:0">O bloco é arrasado de uma vez, depois que todas as suas estacas foram injetadas e curadas (cura automática de 3 dias após a injeção). Em seguida vêm a forma, a armadura e concretagem do bloco; a cura do bloco (3 dias) é contada automaticamente após a concretagem. Informe a data de conclusão de cada etapa — cada uma só libera depois da anterior. Pesos conforme as atividades do bloco no cronograma.</p>
       <div class="scroll" style="max-height:55vh"><table id="t-blocos"></table></div>
     </div>
-    <div class="card" style="margin-top:12px"><h2>Provas de carga das estacas metálicas</h2>
-      <p class="muted" style="margin-top:0">As provas de carga têm peso próprio no cronograma e não pertencem a uma estaca só. Informe a data de conclusão para creditar o peso.</p>
+    <div class="card" style="margin-top:12px"><h2>Provas de carga <span class="muted" id="ens-res" style="font-size:13px;font-weight:400"></span></h2>
+      <p class="muted" style="margin-top:0">Campanha de provas de carga (DWG-00273 a 00276): PDA, prova de carga dinâmica (PDI), e PCE, prova de carga estática (Arcos). Informe a data em que cada ensaio foi executado; na planta, o anel tracejado é o ensaio programado e o anel cheio, o executado.</p>
+      <div class="scroll" style="max-height:45vh"><table id="t-ensaios"></table></div>
+    </div>
+    <div class="card so-cron" style="margin-top:12px"><h2>Provas de carga no cronograma (P6)</h2>
+      <p class="muted" style="margin-top:0">Atividades de prova de carga do cronograma, com peso próprio no avanço. Informe a data de conclusão para creditar o peso.</p>
       <div class="scroll" style="max-height:45vh"><table id="t-itens"></table></div>
     </div>
   </section>
@@ -312,6 +316,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.21m"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.21n"></script>
 </body>
 </html>

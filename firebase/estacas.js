@@ -7,6 +7,7 @@
    controles/estacas/interno/apontamentos { itens: { id: { obs, equipe } } }   texto interno dos apontamentos (perfis com login)
    controles/estacas/interno/interferencias { obs: { id da interferência: texto } }                       (perfis com login)
    controles/estacas/campo/blocos         { blocos: { "seg|B1": { ARR, FORMA, ARMCONC } } }             (público)
+   controles/estacas/campo/ensaios        { ensaios: { "PDA05": { data } } }  provas de carga da campanha (público)
    controles/estacas/campo/itens          { itens: { atividadeId: { data } } }   provas de carga         (público)
    controles/estacas/campo/interferencias { interferencias: { estacaId: [{ id, data, criadoEm }] } }  (público; a obs fica em interno)
    controles/estacas/campo/armacao        { armacao: { estacaId: { t1: data, t2: data, … } } }  tramos de armação prontos (público;
@@ -105,6 +106,7 @@ function montar(p, cronograma) {
       estacas: p.cadastro && p.cadastro.length ? deCadastro(p.cadastro) : null,
       apontamentos: apont,
       blocos: clone(campo.blocos?.blocos) || {},
+      ensaios: clone(campo.ensaios?.ensaios) || {},
       itensGrupo: clone(campo.itens?.itens) || {},
       // interferências por estaca: {estacaId: [{id, data, obs, criadoEm}]} — encerradas pelo apontamento seguinte
       interferencias: interf,
@@ -116,7 +118,7 @@ function montar(p, cronograma) {
       planoAtaque: json(planos.ataque?.dados),
       cronoExtrato: json(cron.extrato?.dados),
       // última gravação das etapas de bloco e provas de carga (entra na "última atualização" do cabeçalho)
-      campoEm: Math.max(0, ...["blocos", "itens", "interferencias", "equipamentos", "armacao"].map((k) => campo[k]?.atualizado_em?.toMillis?.() || 0)) || null,
+      campoEm: Math.max(0, ...["blocos", "itens", "interferencias", "equipamentos", "armacao", "ensaios"].map((k) => campo[k]?.atualizado_em?.toMillis?.() || 0)) || null,
     },
     // cronograma completo para quem pode; senão o resumo público (sem nomes nem tendência)
     crono: base || json(controle?.resumo),
@@ -183,6 +185,7 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
     }
 
     porChave("blocos", "blocos", S.blocos, base.blocos);
+    porChave("ensaios", "ensaios", S.ensaios, base.ensaios, "ensaio");
     porChave("interferencias", "interferencias", intSemObs(S.interferencias), intSemObs(base.interferencias), "interferencia", S.interferencias, base.interferencias);
     { // obs das interferências: interno/interferencias, campo obs.<id>
       const n = intObs(S.interferencias), v = intObs(base.interferencias), ref = refDoc(ID, "interno", "interferencias");
@@ -218,7 +221,7 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
   async function gravar(S) {
     const ops = operacoes(S);
     if (!ops.length) return 0;
-    const alvo = clone({ estacas: S.estacas, apontamentos: S.apontamentos, blocos: S.blocos, itensGrupo: S.itensGrupo,
+    const alvo = clone({ estacas: S.estacas, apontamentos: S.apontamentos, blocos: S.blocos, ensaios: S.ensaios, itensGrupo: S.itensGrupo,
       interferencias: S.interferencias, equipamentos: S.equipamentos, armacao: S.armacao,
       plano: S.plano, planoAtaque: S.planoAtaque, cronoExtrato: S.cronoExtrato });
     // lotes de até 450 operações (limite do Firestore: 500); as "set merge" de criação vêm antes das "update"
@@ -228,7 +231,7 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
       await b.commit();
     }
     // campo: só o que ele grava passa a ser a referência (o resto não foi gravado)
-    if (soCampo) { for (const k of ["armacao", "apontamentos", "blocos", "interferencias"]) base[k] = alvo[k]; return ops.length; }
+    if (soCampo) { for (const k of ["armacao", "apontamentos", "blocos", "interferencias", "ensaios"]) base[k] = alvo[k]; return ops.length; }
     base = alvo;
     await atualizarControle(ID, { nome: "Controle de estacas", schema: 1 });
     return ops.length;
