@@ -1614,8 +1614,9 @@ const VX = {
         <span>Término <b>${s.dataFim ? fmtData(s.dataFim) : "–"}</b></span>
         ${s.curaFim ? `<span>Cura ${s.curado ? "concluída em" : "até"} <b>${fmtData(s.curaFim)}</b></span>` : ""}
         ${s.intAtiva ? `<span class="neg">Interferência desde <b>${fmtData(s.intAtiva.data)}</b></span>` : ""}
+        ${ensaiosDe(id).map(x=>`<span>${x.tag} (${x.tipo}) <b>${S.ensaios[x.tag] ? "executada em " + fmtData(S.ensaios[x.tag].data) : "programada"}</b></span>`).join("")}
         ${b ? `<span>Bloco ${esc(b.nome)}: <b>${esc(b.status)}</b></span>` : ""}
-        <span class="vx-acoes">${b ? `<button type="button" class="btn sec sm" id="vx-bloco">Ver bloco ${esc(b.nome)}</button>` : ""}<button type="button" class="btn sec sm" id="vx-exp">Montar</button>${INTERNO ? `<button type="button" class="btn sm" id="vx-ficha">${CONCRETA ? "Lançar apontamento" : "Ver apontamentos"}</button>` : ""}</span></div>
+        <span class="vx-acoes">${b ? `<button type="button" class="btn sec sm" id="vx-bloco">Ver bloco ${esc(b.nome)}</button>` : ""}<button type="button" class="btn sec sm" id="vx-exp">Montar</button>${INTERNO ? `<button type="button" class="btn ${CONCRETA ? "sec " : ""}sm" id="vx-ficha">Abrir ficha</button>` : ""}${CONCRETA ? '<button type="button" class="btn sm" id="vx-lanc">Lançar apontamento</button>' : ""}</span></div>
       <div class="vx-wrap" id="vx-wrap"><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Arraste para girar · role ou use dois dedos para aproximar · diâmetros ampliados para leitura; comprimentos e cotas reais.</div>
       <div style="overflow:auto"><table class="vx-tab"><thead><tr><th>Etapa</th><th>Situação</th><th>Executado / projeto</th><th>Equipamento</th></tr></thead><tbody>
@@ -1631,7 +1632,8 @@ const VX = {
       <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc(e.documento || "")}</div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
-    if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id, null, CONCRETA);
+    if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id);
+    if (CONCRETA) $("#vx-lanc").onclick = () => abrirFicha(id, null, true);
     if (b) $("#vx-bloco").onclick = () => this.abrirBloco(s.bloco);
     const ed = $("#vx-arm-ed"); if (ed) ed.onclick = () => { this.armEditar = !this.armEditar; this.abrir(id, true); };
     $("#dlg-b").querySelectorAll(".vx-arm .tb[data-k]").forEach(b=>b.onclick = () => {

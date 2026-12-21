@@ -26,13 +26,13 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.21o",
-  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.21o",
-  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.21o",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.21o"}}</script>
+  "./firebase/firebase-init.js":"./firebase/firebase-init.js?v=2026.12.21p",
+  "./firebase/controles.js":"./firebase/controles.js?v=2026.12.21p",
+  "./firebase/conta.js":"./firebase/conta.js?v=2026.12.21p",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.21p"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="css/app.css?v=2026.12.21o">
+<link rel="stylesheet" href="css/app.css?v=2026.12.21p">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -43,7 +43,7 @@
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.21o"></script>
+<script src="js/esqueleto.js?v=2026.12.21p"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -84,7 +84,7 @@
           <button class="btn sec sm" id="mapa-esq" title="Girar 90° no sentido anti-horário">⟲ 90°</button><span class="muted" id="mapa-rot" style="min-width:34px;text-align:center">0°</span><button class="btn sec sm" id="mapa-dir" title="Girar 90° no sentido horário">⟳ 90°</button><button class="btn sec sm" id="mapa-zero" title="Voltar à posição original">0°</button>
           <button class="btn sec sm" id="mapa-reset">Ver tudo</button>
           <label class="muted" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="mapa-fundo" checked>Cais ao fundo</label>
-          <label class="muted" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="mapa-ensaios" checked>Provas de carga</label>
+          <label class="muted" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="mapa-ensaios">Provas de carga</label>
           <select id="mapa-modo" class="sm ve-arm" title="O que as cores da planta mostram"><option value="">Cores: execução</option><option value="arm">Cores: armação</option></select></div></div>
       <div id="bloco-card" class="bloco-card" hidden></div>
       <div id="mapa-svg"></div>
@@ -317,6 +317,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.21o"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.21p"></script>
 </body>
 </html>
