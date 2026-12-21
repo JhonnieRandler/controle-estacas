@@ -47,6 +47,12 @@ const ENSAIOS = Object.entries({
   tipo: tag.startsWith("PCE") ? "PCE" : "PDA", doc: {"01A":"DWG-00273","01B":"DWG-00274","02":"DWG-00275","03":"DWG-00276"}[sg]})));
 const ENSAIO_NOME = {PDA: "Prova de carga dinâmica", PCE: "Prova de carga estática"};
 const ensaiosDe = id => ENSAIOS.filter(x=>x.estacaId===id);
+// o ensaio só é feito com a estaca concretada (injeção R4 ou concretagem M5 concluída) e depois da cura
+// (procedimento Arcos: mínimo de 10 dias, sugere 14); a data não pode ser anterior à concretagem
+const concretadaEm = id => S.apontamentos.filter(a=>a.estacaId===id && ET_CONC.has(a.etapa) && a.concluida).map(a=>a.data).sort()[0] || null;
+const inpEnsaio = x => { const c = concretadaEm(x.estacaId), v = S.ensaios[x.tag]?.data || "";
+  return `<input type="date" data-ensaio="${x.tag}" value="${esc(v)}" ${c ? `min="${c}"` : ""} ${CAMPO && (c || v) ? "" : "disabled"}
+    title="${c ? `Estaca concretada em ${fmtData(c)}; o ensaio pede cura mínima de 10 dias` : "Libera depois da concretagem da estaca"}">`; };
 // Cura automática: CURA_DIAS dias após a conclusão da injeção da estaca e da concretagem do bloco
 const CURA_DIAS = 3;
 // Etapas do bloco das estacas raiz, lançadas por bloco (aba Estacas). Pesos: atividades do grupo no cronograma.
@@ -862,10 +868,11 @@ function renderMapa(sel, info){
     const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s), ar = modoArm ? armacaoDe(e, s) : null;
     o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)${ar ? ` · armação: ${ARM_NOME[ar.estado]} (${ar.np}/${ar.n} tramos)` : ""}</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${ar ? corArm[ar.estado] : corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
   }
-  for (const x of ENSAIOS){ const p = P.get(x.estacaId), e = es.find(y=>y.id===x.estacaId); if (!p || !e) continue;
+  if ($("#mapa-ensaios").checked) for (const x of ENSAIOS){ const p = P.get(x.estacaId), e = es.find(y=>y.id===x.estacaId); if (!p || !e) continue;
     const r = raio[tipoChave(e)] * 2.2, c = x.tipo==="PCE" ? "#d63cc8" : "#e0413a", feito = !!S.ensaios[x.tag];
     o += `<g class="ensaio" pointer-events="none"><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${f(r)}" fill="${feito ? c : "none"}" fill-opacity=".22" stroke="${c}" stroke-width=".22" ${feito ? "" : 'stroke-dasharray=".6 .4"'}/>
-      <text x="${f(p.x + r*.75)}" y="${f(p.y - r*.75)}" font-size="1.3" font-weight="700" fill="${c}">${x.tag}</text></g>`; }
+      <text x="${f(e.tipo==="RAIZ" ? p.x - r - .3 : p.x + r*.75)}" y="${f(e.tipo==="RAIZ" ? p.y + .4 : p.y - r*.75)}" text-anchor="${e.tipo==="RAIZ" ? "end" : "start"}"
+        font-size="1.1" font-weight="700" fill="${c}" stroke="${PAL_TEMA.papel}" stroke-width=".35" paint-order="stroke">${x.tag}</text></g>`; }
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
   const recorte = [AREA_NOME[info.area], DISC_NOME[info.disc], nomeSegs(info.seg)].filter(Boolean).join(" · ");
@@ -898,7 +905,7 @@ function desenhoFundo(G, cor = "var(--muted)"){
     + (F.pen ? `<path class="fundo" transform="matrix(${m.join(" ")})" d="${F.pen}" fill="none" stroke="${cor}" stroke-width="0.5" vector-effect="non-scaling-stroke" opacity="0.25" pointer-events="none"/>` : "");
 }
 $("#mapa-modo").onchange = () => { if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
-$("#mapa-fundo").onchange = () => { if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
+$("#mapa-fundo").onchange = $("#mapa-ensaios").onchange = () => { if (MAPA.ultimo) renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
 // ---- filme da planta (como o "Reproduzir" do Controle de Dragagem): um dia por passo, do 1º apontamento até hoje ----
 function prepararFilme(){
   const sl = $("#mapa-slider"), ini = S.apontamentos.map(a=>a.data).filter(Boolean).sort()[0];
@@ -1126,14 +1133,19 @@ function renderEnsaios(){
       return `<tr><td><b class="tag-${x.tipo}">${x.tag}</b></td><td>${ENSAIO_NOME[x.tipo]}</td><td>${esc(nomeSegmento(x.segmento))}</td>
       <td>${e ? `<a href="#" data-est="${esc(e.id)}">${esc(e.estaca)}</a>` : esc(x.estacaId.split("|")[1]) + ' <span class="muted">(fora do cadastro)</span>'}</td>
       <td>${s ? esc(s.status) : "–"}</td><td>${x.doc}</td>
-      <td><input type="date" data-ensaio="${x.tag}" value="${esc(S.ensaios[x.tag]?.data || "")}" ${CAMPO ? "" : "disabled"}></td></tr>`; }).join("")
+      <td>${inpEnsaio(x)}</td></tr>`; }).join("")
   }</tbody>`;
 }
-$("#t-ensaios").addEventListener("change", ev=>{
+const mudarEnsaio = ev=>{
   const i = ev.target.closest("[data-ensaio]"); if (!i) return;
   if (i.value) S.ensaios[i.dataset.ensaio] = {data: i.value}; else delete S.ensaios[i.dataset.ensaio];
+  const x = ENSAIOS.find(y=>y.tag===i.dataset.ensaio), c = concretadaEm(x.estacaId);
+  if (i.value && (!c || i.value < c)){ toast(c ? `A data não pode ser antes da concretagem (${fmtData(c)})` : "A estaca ainda não foi concretada"); i.value = S.ensaios[x.tag]?.data || ""; return; }
+  if (i.value) S.ensaios[i.dataset.ensaio] = {data: i.value}; else delete S.ensaios[i.dataset.ensaio];
   salvar(); render(); toast(i.value ? `${i.dataset.ensaio} executada em ${fmtData(i.value)}` : `${i.dataset.ensaio}: data removida`);
-});
+};
+$("#t-ensaios").addEventListener("change", mudarEnsaio);
+$("#dlg-b").addEventListener("change", ev=>{ const i = ev.target.closest("[data-ensaio]"); if (i){ mudarEnsaio(ev); abrirFicha(ENSAIOS.find(y=>y.tag===i.dataset.ensaio).estacaId); } });
 $("#t-ensaios").addEventListener("click", ev=>{ const a = ev.target.closest("[data-est]"); if (a){ ev.preventDefault(); abrirEstaca(a.dataset.est); } });
 function renderItens(){
   const fsg = $("#f-seg").value;
@@ -1354,7 +1366,7 @@ function abrirFicha(id, editar, lancar){
       ${sp(e.tipo==="RAIZ"?"Trecho no folhelho Ø350":"Comprimento do pino", `${fmt(e.tipo==="RAIZ"?e.comp_trecho_folhelho_m:e.comp_pino_m)} m`)}
       ${sp(e.tipo==="RAIZ"?"Volume argamassa":"Volume concreto (estaca + pino)", `${fmt(e.vol_total)} m³`)}
       ${sp("Carga de trabalho", e.carga_trabalho_kN!=null?`${fmt(e.carga_trabalho_kN,0)} kN`:"–")}
-      ${ensaiosDe(e.id).map(x=>sp(`${x.tag} · ${ENSAIO_NOME[x.tipo]}`, S.ensaios[x.tag] ? `executada em ${fmtData(S.ensaios[x.tag].data)}` : "programada")).join("")}
+      ${ensaiosDe(e.id).map(x=>sp(`${x.tag} · ${ENSAIO_NOME[x.tipo]}`, CAMPO && (concretadaEm(x.estacaId) || S.ensaios[x.tag]) ? `executada em ${inpEnsaio(x)}` : S.ensaios[x.tag] ? `executada em ${fmtData(S.ensaios[x.tag].data)}` : `programada${concretadaEm(x.estacaId) ? "" : " · libera depois da concretagem"}`)).join("")}
       ${sp("Documento", esc(e.documento||"–"))}
     </div>
     ${(()=>{ const p = PESO.get(e.id); if(!p) return "";
