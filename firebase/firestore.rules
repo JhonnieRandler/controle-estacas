@@ -1,6 +1,7 @@
 rules_version = '2';
 // Regras do Cloud Firestore — projeto otws-csd, banco (default). Valem para TODOS os controles da obra
-// (controle-dragagem, controle-estacas e painel-gerencial guardam cópias iguais deste arquivo: alterou um, copie para os outros).
+// (controle-dragagem, controle-estacas, painel-gerencial e controle-premoldados guardam cópias iguais deste arquivo:
+// alterou um, copie para os outros).
 // Cole no console: Firestore Database > Regras > Publicar.
 //
 // Quem pode o quê (login do Firebase Authentication com a conta Google; e-mail verificado pelo Google):
@@ -9,8 +10,11 @@ rules_version = '2';
 //   papel "fiscal" ............. + lê a descrição das interferências; não lê planejamento nem texto interno
 //   papel "campo" (Produção) ... + lê o texto interno das estacas (observações e equipe) e grava o que estiver
 //                                marcado em acessos/{e-mail}.pode: "estacas" (apontamentos, interferências,
-//                                blocos, provas de carga), "armacao" (tramos) e/ou "concretagem" (apontamentos de injeção e
-//                                concretagem; a etapa é conferida no app e fica no histórico); sem a lista, tudo
+//                                blocos, provas de carga), "armacao" (tramos), "concretagem" (apontamentos de injeção e
+//                                concretagem; a etapa é conferida no app e fica no histórico) e/ou "premoldados"
+//                                (concretagem das peças na fábrica, em controles/premoldados/fabricacao); sem a lista,
+//                                as três das estacas (pré-moldados só marcando). Quem só tem "premoldados" não grava
+//                                nada das estacas, nem o histórico delas
 //   papel "gestao" ............. + lê tudo (cronograma, planos, texto interno), sem gravar nada
 //   papel "admin" .............. + grava tudo e gerencia a lista de acessos (coleção acessos)
 //   marcação "gerencial" ....... lê o painel gerencial (coleção gerencial); o admin sempre lê
@@ -127,7 +131,9 @@ service cloud.firestore {
       // histórico das alterações das estacas: só acrescenta, sempre com o e-mail de quem gravou
       match /historico/{id} {
         allow read: if veCronograma();
-        allow create: if (ehEditor() || ehCampo())
+        allow create: if (ehEditor()
+            || (controle == 'estacas' && (podeLancar('estacas') || podeLancar('armacao') || podeLancar('concretagem')))
+            || (controle == 'premoldados' && podeLancar('premoldados')))
           && request.resource.data.keys().hasOnly(['em', 'por', 'porNome', 'tipo', 'acao', 'alvo', 'item', 'antes', 'depois', 'migracao'])
           && request.resource.data.em == request.time
           && (request.resource.data.por == meuEmail() || (ehAdmin() && request.resource.data.get('migracao', false) == true));
@@ -137,22 +143,25 @@ service cloud.firestore {
         allow read: if ehEditor();
         allow create: if ehEditor() && request.resource.data.por == meuEmail();
       }
-      // demais subcoleções: só o administrador (ex.: dragagem/registros/afericao), com estas exceções do
-      // controle de estacas: cadastro, apontamentos e campo (blocos, provas de carga, armação) são públicos
+      // demais subcoleções: só o administrador (ex.: dragagem/registros/afericao), com a exceção de
+      // premoldados/fabricacao (público; a Produção com "premoldados" grava) e estas do controle de estacas: cadastro, apontamentos e campo (blocos, provas de carga, armação) são públicos
       // como o Painel; interno (observações e equipe) para quem tem perfil; planos para quem vê o cronograma.
       // O perfil Campo grava apontamentos, interno e, em campo, blocos, interferências e armação.
       match /{subcolecao}/{id} {
         allow read: if (ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes', 'historico']))
           || (controle == 'estacas' && subcolecao in ['cadastro', 'apontamentos', 'campo'])
           || (controle == 'estacas' && subcolecao == 'interno' && (veInterno() || (ehFiscal() && id == 'interferencias')))
-          || (controle == 'estacas' && subcolecao == 'planos' && veCronograma());
+          || (controle == 'estacas' && subcolecao == 'planos' && veCronograma())
+          || (controle == 'premoldados' && subcolecao == 'fabricacao');
         allow write: if (ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes', 'historico']))
           // shortcut: a regra não vê a etapa dentro do documento do segmento; quem só concreta é limitado pelo app e
           // registrado no histórico. Se precisar travar no servidor, separar os apontamentos por etapa.
           || (controle == 'estacas' && podeLancar('concretagem') && subcolecao in ['apontamentos', 'interno'])
           || (controle == 'estacas' && podeLancar('estacas') && (subcolecao in ['apontamentos', 'interno']
               || (subcolecao == 'campo' && id in ['interferencias', 'blocos', 'ensaios'])))
-          || (controle == 'estacas' && podeLancar('armacao') && subcolecao == 'campo' && id == 'armacao');
+          || (controle == 'estacas' && podeLancar('armacao') && subcolecao == 'campo' && id == 'armacao')
+          // pré-moldados: a Produção com a marcação grava os lançamentos de concretagem das peças
+          || (controle == 'premoldados' && podeLancar('premoldados') && subcolecao == 'fabricacao' && id == 'concretagem');
       }
     }
 

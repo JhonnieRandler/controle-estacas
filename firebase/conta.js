@@ -39,13 +39,16 @@ auth.languageCode = "pt-BR";
 export const PAPEIS = {
   admin: "Administrador (edita tudo e gerencia acessos)",
   gestao: "Gestão (vê tudo, inclusive a tendência e o planejamento, sem editar)",
-  campo: "Produção (lança o que estiver marcado: estacas, armação e/ou concretagem)",
+  campo: "Produção (lança o que estiver marcado: estacas, armação, concretagem e/ou pré-moldados)",
   fiscal: "Fiscal (vê o executado e as medidas, sem planejamento nem texto interno)",
 };
 // o que o Campo pode lançar (acessos/{e-mail}.pode); sem a lista, tudo (acessos antigos)
 export const LANCAMENTOS = { estacas: "Estacas (apontamentos, interferências, blocos)", armacao: "Armação (tramos)",
-  concretagem: "Concretagem (injeção das raiz e concretagem das metálicas, com o volume)" };
-const podeDe = (a) => (normPapel(a?.papel) === "campo" ? (Array.isArray(a.pode) ? a.pode : Object.keys(LANCAMENTOS)) : []);
+  concretagem: "Concretagem (injeção das raiz e concretagem das metálicas, com o volume)",
+  premoldados: "Pré-moldados (concretagem das peças na fábrica; não mexe nas estacas)" };
+// acesso antigo sem a lista: as três primeiras, como nas regras (pré-moldados só marcando)
+const PODE_ANTIGO = ["estacas", "armacao", "concretagem"];
+const podeDe = (a) => (normPapel(a?.papel) === "campo" ? (Array.isArray(a.pode) ? a.pode : PODE_ANTIGO) : []);
 export const LEGADO = { editor: "admin", cronograma: "gestao", gerente: "gestao", producao: "campo" };
 export const normPapel = (p) => LEGADO[p] || (PAPEIS[p] ? p : null);
 // quem vê o Painel Gerencial: administradores, os antigos gerentes e quem tem a marcação
