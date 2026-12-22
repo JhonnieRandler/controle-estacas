@@ -121,13 +121,15 @@ export async function listarUsuarios() {
 /** Ouve os pedidos de acesso (só admin). cb(lista) a cada mudança; devolve a função para parar. */
 export const ouvirPedidos = (cb, erro) => onSnapshot(collection(db, "solicitacoes"),
   (s) => cb(s.docs.map((d) => ({ email: d.id, ...d.data() }))), erro);
-/** Aceita (gravando o acesso) ou recusa um pedido. */
-export async function responderPedido(email, aceitar, papel, nome, resposta) {
+/** Aceita (gravando o acesso) ou recusa um pedido. pode = o que a Produção lança (chaves de LANCAMENTOS). */
+export async function responderPedido(email, aceitar, papel, nome, resposta, pode = []) {
   const eu = norm(auth.currentUser?.email), b = writeBatch(db);
   if (aceitar) {
     if (!PAPEIS[normPapel(papel)]) throw new Error("papel inválido");
+    const lanca = pode.filter((k) => LANCAMENTOS[k]);
+    if (normPapel(papel) === "campo" && !lanca.length) throw new Error("marque o que a pessoa pode lançar");
     // merge: aceitar um pedido não tira a marcação do Painel Gerencial de quem já tinha
-    b.set(refAcesso(email), { papel: normPapel(papel), nome: nome || null, por: eu, em: serverTimestamp() }, { merge: true });
+    b.set(refAcesso(email), { papel: normPapel(papel), nome: nome || null, ...(normPapel(papel) === "campo" ? { pode: lanca } : {}), por: eu, em: serverTimestamp() }, { merge: true });
   }
   b.update(refPedido(email), { status: aceitar ? "aceita" : "recusada", por: eu, respondido: serverTimestamp(),
     resposta: String(resposta || "").trim().slice(0, 300) || null });
@@ -136,6 +138,11 @@ export async function responderPedido(email, aceitar, papel, nome, resposta) {
 export async function listarAcessos() {
   return (await getDocs(collection(db, "acessos"))).docs.map((d) => ({ email: d.id, ...d.data(), papelBruto: d.data().papel, papel: normPapel(d.data().papel), gerencial: veGerencial(d.data()), pode: podeDe(d.data()) }))
     .sort((a, b) => a.email.localeCompare(b.email));
+}
+/** Cadastra um e-mail novo; se ele já tem acesso, recusa (sobrescrever tiraria perfil, lançamentos e o Gerencial). */
+export async function novoAcesso(email, papel, nome, pode) {
+  if (norm(email) && (await getDoc(refAcesso(email))).exists()) throw new Error("este e-mail já tem acesso; altere na linha dele, na lista");
+  return salvarAcesso(email, papel, nome, false, pode);
 }
 export async function salvarAcesso(email, papel, nome, gerencial = false, pode = null) {
   if (!PAPEIS[papel]) throw new Error("papel inválido");
