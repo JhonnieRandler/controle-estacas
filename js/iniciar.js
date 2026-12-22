@@ -55,7 +55,7 @@ async function iniciar() {
   document.body.dataset.lancaConc = pode.includes("concretagem") ? "1" : "";
   window.SESSAO = ses;
 
-  aviso("Carregando dados do Firebase…");
+  aviso("Carregando dados…");
   const E = await import("../firebase/estacas.js");
   let aoMudar = null;
   const dados = await E.vigiar({ cronograma: verCron, interno: fiscal ? "fiscal" : !!ses.papel }, (parte, d) => aoMudar?.(parte, d));
