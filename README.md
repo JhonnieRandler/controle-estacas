@@ -34,24 +34,21 @@ São os mesmos do Controle de Dragagem (coleção `acessos/{e-mail}`, gerenciada
 | `admin` | idem (e gerencia acessos no Controle de Dragagem) |
 
 A página só esconde o que cada um não pode usar; **quem protege os dados são as regras**
-(`firebase/firestore.rules`, as mesmas para todos os controles).
+(`firebase/firestore.rules` do repositório `controles`, as mesmas para todos).
 
 ## Organização
 
 ```
 index.html            página (abas e diálogos)
-css/app.css           estilos
+css/app.css           estilos só deste controle (cores e peças comuns: ../controles/css)
 js/iniciar.js         carregador: login, modo de acesso, dados do Firebase ao vivo, depois o app
 js/app.js             lógica do app (cálculos, planta, 3D, simulação, relatório, exportação)
-js/conta.js           botão Entrar / conta no topo (login com o Google)
 js/dados/cadastro.js  cadastro original das estacas (usado só enquanto o Firebase não tem cadastro)
 firebase/
-  firebase-init.js    configuração do projeto otws-csd  ┐
-  controles.js        funções genéricas dos controles   ├ iguais aos do Controle de Dragagem
-  conta.js            login Google e lista de acessos   ┘
   estacas.js          dados deste controle: leitura ao vivo e gravação só do que mudou
-  firestore.rules     regras do Firestore (cópia igual à do Controle de Dragagem)
 ferramentas/testar_gravacao.mjs   teste da gravação e da escuta: node ferramentas/testar_gravacao.mjs
+ferramentas/testar_avanco.mjs     teste do avanço físico (pesos do cronograma): node ferramentas/testar_avanco.mjs
+../controles/         login, Firebase, regras, leitor de Excel e visual comuns a todos os sites (repositório controles)
 ```
 
 ## Dados no Firestore
@@ -84,7 +81,7 @@ só o necessário para o avanço ponderado e o previsto da baseline.
 
 ## Carga inicial (uma vez, por um editor)
 
-1. Publique as regras: Firebase › Firestore Database › Regras › cole `firebase/firestore.rules` › Publicar.
+1. Publique as regras: Firebase › Firestore Database › Regras › cole `controles/firebase/firestore.rules` › Publicar.
 2. Abra a página, entre com a conta Google (editor) e vá em **Dados / Exportar**:
    1. **Cronograma base** › *Publicar cronograma base* › `cronograma_base_estacas.json` (pasta de dados da obra);
    2. **Backup** › *Restaurar backup no Firebase* › o backup JSON mais recente do app antigo.

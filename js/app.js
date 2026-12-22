@@ -87,7 +87,7 @@ const fmt = (v, d = 2) => v == null || !Number.isFinite(v) ? "–" : v.toLocaleS
 // vai para innerHTML: o texto vem do banco e é tratado aqui
 const fmtData = s => s ? esc(String(s).split("-").reverse().join("/")) : "";
 const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
-function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2400); }
+function toast(msg){ const t=$("#toast"); (document.querySelector("dialog[open]") || document.body).append(t); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2400); }
 function download(name, blob){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
 function minutos(hi, hf){
   if(!hi || !hf) return null;
@@ -381,7 +381,7 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
     statusEst[e.id] = {
       plano: pl || null, dataExec,
       atrasoPlano: pl ? (dataExec ? Math.round((new Date(dataExec)-new Date(pl.fim))/864e5) : (ref>pl.fim ? Math.round((new Date(ref)-new Date(pl.fim))/864e5) : null)) : null,
-      arrConcl: !!dataArr, dataArr, peso: pw ? pw.peso : 0, pesoEtapas: pw ? pw.peso * nConcl/ets.length : 0,
+      arrConcl: !!dataArr, dataArr, peso: pw ? pw.peso : 0,
       status, ints, intAtiva, nConcl, nEtapas: ets.length, pct: nConcl/ets.length, concl, iniciadas,
       dataIni: datas[0]||null,
       dataFim: status==="Concluída" ? aps.filter(a=>a.concluida).map(a=>a.data).sort().pop() : null,
@@ -434,6 +434,10 @@ document.querySelectorAll(".plan-modo").forEach(g=>g.addEventListener("click", e
 
 /* ===================== RENDER ===================== */
 let C;
+// só a aba aberta é desenhada; as outras, quando a pessoa entra nelas (irAba chama render)
+// Apontamentos também usa renderPainel: a tabela de produtividade de lá sai do mesmo recorte
+const POR_ABA = {painel: [renderPainel], estacas: [renderEstacas, renderBlocos, renderEnsaios, renderItens], lanc: [renderPainel, renderLanc],
+  dados: [renderDados], admin: [renderDados], arm: [renderArm], semana: [renderSemana], sim: [()=>renderSim()]};
 // linha de status no cabeçalho (como no Controle de Dragagem): última atualização e totais.
 // Última atualização = o último lançamento de campo: apontamento de estaca (lançado/editado), etapa de bloco ou prova de carga.
 function renderFonte(){
@@ -454,9 +458,9 @@ $("#btnTema").onclick = () => {
 function render(){
   C = calcular();
   preencherSegmentos();
-  renderFonte(); renderPainel(); renderEstacas(); renderBlocos(); renderEnsaios(); renderItens(); renderLanc(); renderDados(); renderArm();
-  if (abaAtual==="semana") renderSemana();
-  if (abaAtual==="sim") renderSim(); else pararSim();
+  renderFonte();
+  if (abaAtual!=="sim") pararSim();
+  for (const f of POR_ABA[abaAtual] || []) f();
 }
 function preencherSegmentos(){
   const segs = segmentos();
@@ -504,10 +508,15 @@ const pesoAvanco = e => { const p = PESO.get(e.id); if (p) return p.pesoAv;
 // peso e ganho de cada estaca no avanço:
 //  - raiz: o peso do bloco (todas as atividades do grupo no cronograma) dividido pelas estacas do bloco, e o ganho
 //    pelas atividades concluídas (execução, cura, arrasamento, forma, armadura/concretagem, cura do bloco);
-//  - metálicas: peso do grupo / estacas × fração de etapas concluídas
+//  - metálicas: peso do grupo / estacas; ganha a parte do arrasamento quando a estaca é arrasada e a dos itens do grupo
+//    (provas de carga, concretagem do bloco) quando cada um é concluído: os mesmos pesos do previsto (previstoPond)
 const ganhoEstaca = e => { const s = C.statusEst[e.id], b = s.bloco && C.blocos[s.bloco];
   if (b && b.peso > 0){ const w = b.peso / b.n; return {w, g: w * b.ganho / b.peso}; }
-  const w = pesoAvanco(e); return {w, g: w * s.pct}; };
+  const w = pesoAvanco(e), g = GRUPOS.get(PESO.get(e.id)?.grupo), arr = s.arrConcl ? 1 : 0;
+  if (!g) return {w, g: w * arr};
+  let P = 0, G = 0;
+  for (const o of [g.arrasamento, ...(g.extras||[])]) if (o.peso > 0){ P += o.peso; G += o.peso * (o===g.arrasamento ? arr : S.itensGrupo[o.id] ? 1 : 0); }
+  return {w, g: P ? w * G/P : 0}; };
 const avancoPond = es => { let W = 0, A = 0;
   for (const e of es){ const x = ganhoEstaca(e); W += x.w; A += x.g; }
   return W ? A/W : 0; };
@@ -533,7 +542,7 @@ function renderPainel(){
     ["Estacas concluídas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% · previstas até hoje: <b>${prevN}</b> (${dif(ok - prevN, 0, "")})`],
     ["Em execução", run, (intf ? `<span style="color:${COR_INTERF};font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span> · ` : "") + `${tot-ok-run-intf} não iniciadas`],
     ["Metros executados", fmt(mTot,1)+" m", `${dias} dia${dias===1?"":"s"} com produção`],
-    ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelo cronograma", "sec", "Pesos do P6: nas metálicas o avanço só conta no arrasamento; nas raiz, no bloco. Por isso fica abaixo da contagem de estacas."]
+    ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelo cronograma", "sec", "Pesos do P6: nas metálicas o avanço conta no arrasamento e nas provas de carga; nas raiz, no bloco. Por isso fica abaixo da contagem de estacas."]
   ].map(([l,v,s,c,dica])=>`<div class="card kpi"${dica ? ` title="${esc(dica)}"` : ""}><div class="l">${l}${dica ? " ⓘ" : ""}</div><div class="v ${c||""}">${v}</div><div class="l">${s}</div></div>`).join("");
 
   const contar = es => [es.filter(e=>C.statusEst[e.id].status==="Concluída").length, es.filter(e=>C.statusEst[e.id].status==="Em execução").length];
@@ -877,7 +886,7 @@ function renderMapa(sel, info){
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
   const recorte = [AREA_NOME[info.area], DISC_NOME[info.disc], nomeSegs(info.seg)].filter(Boolean).join(" · ");
-  $("#mapa-svg").innerHTML = `<svg id="planta" viewBox="${f(vb.x)} ${f(vb.y)} ${f(vb.w)} ${f(vb.h)}" font-family="Segoe UI,Arial,sans-serif" preserveAspectRatio="xMidYMid meet">${o}</svg>
+  $("#mapa-svg").innerHTML = `<svg id="planta" tabindex="0" data-setas=".est" aria-label="Planta das estacas: setas andam entre as estacas, Enter abre" viewBox="${f(vb.x)} ${f(vb.y)} ${f(vb.w)} ${f(vb.h)}" font-family="Segoe UI,Arial,sans-serif" preserveAspectRatio="xMidYMid meet">${o}</svg>
     <div class="carimbo">
       <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – ${modoArm ? "ARMAÇÃO" : "AVANÇO"}</b><span>Laje estaqueada · Terminal de contêineres</span></div>
       <div class="cb-cel"><span>Recorte</span><b>${esc(recorte)}</b></div>
@@ -997,6 +1006,7 @@ function ligarGestos(svg, est){
   };
   svg.addEventListener("pointerup", ev=>solta(ev, true));
   svg.addEventListener("pointercancel", ev=>solta(ev, false));
+  svg.addEventListener("click", ev=>{ const g = !ev.detail && ev.target.closest(est.alvo); if (g) abrirEstaca(g.dataset.id); });   // detail 0: veio do teclado
 }
 function ligarZoomPlanta(){
   const svg = $("#planta"); if(!svg) return;
@@ -1077,7 +1087,7 @@ function renderEstacas(){
     const d = e.vol_total ? r / e.vol_total - 1 : 0;
     return `${fmt(e.vol_total)} / <b>${fmt(r)}</b>${e.vol_total ? ` <span class="${Math.abs(d) > .1 ? (d > 0 ? "neg" : "pos") : "muted"}">${d > 0 ? "+" : ""}${fmt(d*100, 0)}%</span>` : ""}`; };
   $("#t-estacas").innerHTML = `<thead><tr><th>Seg.</th><th>Estaca</th><th>Tipo</th><th>Bloco/Eixo</th><th>Status</th><th>Etapas</th><th>Próxima etapa</th><th class="num">Arras. (m)</th><th class="num">Pé camisa proj./real</th><th class="num">Pé pino proj./real</th><th class="num" title="Argamassa (raiz) ou concreto (metálicas): projeto / real e a diferença">Concreto proj./real (m³)</th><th>Execução baseline</th>${VE_CRON ? "<th>Execução tendência</th>" : ""}<th>Último apont.</th></tr></thead><tbody>${
-    lista.map(e=>{ const s = C.statusEst[e.id], p = PESO.get(e.id); return `<tr class="click" data-id="${esc(e.id)}">
+    lista.map(e=>{ const s = C.statusEst[e.id], p = PESO.get(e.id); return `<tr tabindex="0" class="click" data-id="${esc(e.id)}">
       <td>${esc(nomeSegmento(e.segmento))}</td><td><b>${esc(e.estaca)}</b></td><td><span class="tipo-dot" style="background:${tipoCor(e)}"></span>${tipoNome(e)}</td><td>${esc(e.bloco_eixo)}</td>
       <td>${pill(s.status)}</td><td><div class="bar" style="width:90px;display:inline-flex;vertical-align:middle"><i style="width:${s.pct*100}%;background:var(--ok)"></i></div> ${s.nConcl}/${s.nEtapas}</td>
       <td>${s.proxEtapa?esc(s.proxEtapa.nome):"—"}</td><td class="num">${fmt(e.cota_arrasamento_m)}</td>
@@ -1159,7 +1169,7 @@ function renderItens(){
 $("#t-itens").addEventListener("change", ev=>{
   const i = ev.target.closest("[data-item]"); if(!i) return;
   if (i.value) S.itensGrupo[i.dataset.item] = {data: i.value}; else delete S.itensGrupo[i.dataset.item];
-  salvar(); C = calcular(); renderPainel(); toast(i.value ? "Item concluído" : "Conclusão removida");
+  salvar(); C = calcular(); toast(i.value ? "Item concluído" : "Conclusão removida");
 });
 ["#f-busca","#f-tipo","#f-status"].forEach(s=>$(s).addEventListener("input", renderEstacas));
 $("#f-seg").addEventListener("input", ()=>{ renderEstacas(); renderBlocos(); renderEnsaios(); renderItens(); });
@@ -1271,7 +1281,7 @@ function renderSemana(){
   const semanas = [...porSemana.keys()].sort();
   const tot = Object.fromEntries(usadas.map(k=>[k, 0]));
   const linhas = semanas.map(w=>{ const c = porSemana.get(w); usadas.forEach(k=>tot[k] += c[k].length);
-    return `<tr class="click ${w===SEMANA?"sel":""}" data-sem="${w}"><td>${fmtData(w).slice(0,5)} – ${fmtData(somaDias(w,6))}${w===hj?' <span class="pill run">atual</span>':""}</td>
+    return `<tr tabindex="0" class="click ${w===SEMANA?"sel":""}" data-sem="${w}"><td>${fmtData(w).slice(0,5)} – ${fmtData(somaDias(w,6))}${w===hj?' <span class="pill run">atual</span>':""}</td>
       ${usadas.map(k=>`<td class="num">${c[k].length||""}</td>`).join("")}</tr>`; }).join("");
   $("#t-semanas").innerHTML = `<thead><tr><th>Semana</th><th class="num">Baseline</th><th class="num">Tendência</th>${temPlano?'<th class="num">Plano (raiz)</th>':""}<th class="num">Realizado</th></tr></thead>
     <tbody>${linhas}</tbody>
@@ -1279,7 +1289,7 @@ function renderSemana(){
   const sw = SEMANA, sf = somaDias(sw, 6), c = porSemana.get(sw) || {bl:[], td:[], pl:[], real:[]};
   $("#sem-tit").textContent = `Semana de ${fmtData(sw)} a ${fmtData(sf)}`;
   const chip = (e, d) => { const s = C.statusEst[e.id], cls = s.status==="Concluída"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"";
-    return `<span class="chip ${cls}" data-id="${esc(e.id)}" title="${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status}${d?` · ${fmtData(d)}`:""}">${esc(e.estaca)}${d?` <span class="muted">${fmtData(d).slice(0,5)}</span>`:""}</span>`; };
+    return `<span class="chip ${cls}" role="button" tabindex="0" data-id="${esc(e.id)}" title="${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status}${d?` · ${fmtData(d)}`:""}">${esc(e.estaca)}${d?` <span class="muted">${fmtData(d).slice(0,5)}</span>`:""}</span>`; };
   const coluna = (titulo, k, grupoDe, nomeGrupo) => {
     const es = c[k].slice().sort((a,b)=>(DT.get(a.id)[k]).localeCompare(DT.get(b.id)[k]) || ordNome(a,b));
     const grp = new Map();
@@ -1557,7 +1567,7 @@ function renderArmResumo(ids){
   const l = S.estacas.filter(e=>ids.has(e.id)).map(e=>({e, a: armacaoDe(e)})), c = k => l.filter(x=>x.a.estado===k).length;
   const prontas = l.filter(x=>x.a.estado==="pronta"), cor = ARM_COR();
   $("#arm-resumo").innerHTML = `<div class="arm-kp">${["pronta","parcial","nada","inst"].map(k=>`<span><i class="lg" style="background:${cor[k]}"></i>${ARM_NOME[k]}: <b>${c(k)}</b></span>`).join("")}</div>
-    ${prontas.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">Prontas aguardando instalação:</div><div class="chips">${prontas.map(x=>`<span class="chip click" data-id="${esc(x.e.id)}">${esc(x.e.estaca)}</span>`).join("")}</div>` : ""}`;
+    ${prontas.length ? `<div class="muted" style="font-size:12px;margin:8px 0 4px">Prontas aguardando instalação:</div><div class="chips">${prontas.map(x=>`<span class="chip click" role="button" tabindex="0" data-id="${esc(x.e.id)}">${esc(x.e.estaca)}</span>`).join("")}</div>` : ""}`;
 }
 
 /* ===================== VISTA EXPLODIDA DA ESTACA ===================== */
@@ -1667,12 +1677,12 @@ const VX = {
         <tr><td>Cura do concreto do bloco (${CURA_DIAS} dias)</td><td>${b.curaBlocoFim ? (b.datas.CURA_BLOCO ? "concluída em " : "até ") + fmtData(b.curaBlocoFim) : '<span class="muted">após a concretagem</span>'}</td></tr>
       </tbody></table></div>
       <div style="overflow:auto;margin-top:10px"><table class="vx-tab"><thead><tr><th>Estaca</th><th>Situação</th><th>Término</th><th>Cura</th></tr></thead><tbody>
-        ${es.map(e=>{ const s = C.statusEst[e.id]; return `<tr class="click" data-id="${esc(e.id)}"><td><b>${esc(e.estaca)}</b></td><td>${pillE(s)}</td><td>${s.dataFim ? fmtData(s.dataFim) : "–"}</td><td>${s.curaFim ? (s.curado ? "concluída em " : "até ") + fmtData(s.curaFim) : "–"}</td></tr>`; }).join("")}
+        ${es.map(e=>{ const s = C.statusEst[e.id]; return `<tr tabindex="0" class="click" data-id="${esc(e.id)}"><td><b>${esc(e.estaca)}</b></td><td>${pillE(s)}</td><td>${s.dataFim ? fmtData(s.dataFim) : "–"}</td><td>${s.curaFim ? (s.curado ? "concluída em " : "até ") + fmtData(s.curaFim) : "–"}</td></tr>`; }).join("")}
       </tbody></table></div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#dlg-b").querySelectorAll("tr.click[data-id]").forEach(tr=>tr.onclick = () => this.abrir(tr.dataset.id));
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
-    if (!this.iniciar()){ $("#vx-msg").style.display = "flex"; return; }
+    if (!this.iniciar()) return this.esperar3D(()=>this.abrirBloco(kb));
     const wrap = $("#vx-wrap"); wrap.appendChild(this.r.domElement);
     while (this.g.children.length){ const m = this.g.children.pop(); m.geometry.dispose(); m.material.dispose(); }
     // posições reais (planta sem rotação), centradas no bloco
@@ -1720,7 +1730,7 @@ const VX = {
   },
   iniciar(){
     if (this.r !== null) return !!this.r;
-    if (typeof THREE === "undefined" || !THREE.OrbitControls){ this.r = false; return false; }
+    if (typeof THREE === "undefined" || !THREE.OrbitControls) return false;
     const r = this.r = new THREE.WebGLRenderer({antialias:true, alpha:true});
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.sc = new THREE.Scene();
@@ -1745,13 +1755,19 @@ const VX = {
     loop();
     return true;
   },
+  // a biblioteca 3D ainda está baixando: avisa e refaz quando chegar, se a mesma ficha continuar aberta
+  esperar3D(refazer){
+    const msg = $("#vx-msg"), txt = msg.textContent;
+    msg.style.display = "flex"; msg.textContent = "Carregando a vista 3D…";
+    carregar3D().then(()=>{ if (msg.isConnected && $("#dlg").open){ msg.style.display = "none"; msg.textContent = txt; refazer(); } }, ()=>{ msg.textContent = txt; });
+  },
   tamanho(){
     const c = this.r && this.r.domElement.parentElement; if (!c) return;
     const w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
     this.r.setSize(w, h, false); this.cam.aspect = w/h; this.cam.updateProjectionMatrix();
   },
   montar(e, pecas, manter){
-    if (!this.iniciar()){ $("#vx-msg").style.display = "flex"; return; }
+    if (!this.iniciar()) return this.esperar3D(()=>this.montar(e, pecas, manter));
     const wrap = $("#vx-wrap"); wrap.appendChild(this.r.domElement);
     while (this.g.children.length){ const m = this.g.children.pop(); m.geometry.dispose(); m.material.dispose(); }
     const COR = {ok:0x2e8b57, run:0xe0a100, bad:0xd93025, todo:0x9aa6b2};
@@ -1981,7 +1997,8 @@ function tabelas(){
   return {dEstacas, fApontamentos, dEtapas, dCalendario, dCronograma, fItensGrupo, fBlocosRaiz, fCurvas};
 }
 
-$("#b-xlsx").onclick = () => {
+$("#b-xlsx").onclick = async () => {
+  await carregarXLSX().catch(()=>{});   // sem internet: sai em CSV, abaixo
   const T = tabelas();
   const nome = `avanco_estacas_${hoje()}`;
   if (typeof XLSX === "undefined"){
@@ -2026,10 +2043,11 @@ $("#i-rest").onchange = async ev => {
     alert("Backup gravado no Firebase. A página será recarregada."); location.reload();
   } catch(e){ alert("Não foi possível restaurar: " + (e.message || e)); }
 };
-$("#b-plano").onclick = () => { if (typeof XLSX==="undefined") return alert("É necessário internet para ler arquivos .xlsx."); $("#i-plano").click(); };
+$("#b-plano").onclick = () => $("#i-plano").click();
 $("#i-plano").onchange = async ev => {
   const f = ev.target.files[0]; ev.target.value = ""; if(!f) return;
   try {
+    await carregarXLSX();
     const wb = XLSX.read(await f.arrayBuffer(), {cellDates:true});
     const ws = wb.Sheets[wb.SheetNames[0]];
     const M = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null});
@@ -2099,7 +2117,7 @@ $("#i-crono-base").onchange = async ev => {
 { const falhas = Object.entries(FBD.erros || {});
   if (falhas.length){
     const negado = falhas.some(([, e])=>e?.code==="permission-denied");
-    const msg = negado ? "O Firebase recusou a leitura de parte dos dados (" + falhas.map(([k])=>k).join(", ") + "). Se as regras novas ainda não foram publicadas no console, publique firebase/firestore.rules."
+    const msg = negado ? "O Firebase recusou a leitura de parte dos dados (" + falhas.map(([k])=>k).join(", ") + "). Se as regras novas ainda não foram publicadas no console, publique controles/firebase/firestore.rules."
       : "Não foi possível ler parte dos dados do Firebase (" + falhas.map(([k])=>k).join(", ") + "). Verifique a conexão e recarregue.";
     $("#fb-status").className = "warn"; $("#fb-status").textContent = msg;
     setTimeout(()=>toast(negado ? "Firebase: leitura recusada — veja a aba Dados" : "Firebase indisponível — veja a aba Dados"), 600);
@@ -2312,7 +2330,7 @@ function atualizarSim(){
     $("#sim-cont-"+fn).innerHTML = `<span><b>${ok}</b> / ${SIM.lista.length} concluídas · <b>${exe.length}</b> em execução${nInt ? ` · <b style="color:#d93025">${nInt}</b> com interferência` : ""}</span>
       <span class="bar" style="width:150px"><i style="width:${ok/n*100}%;background:var(--ok)"></i><i style="width:${exe.length/n*100}%;background:var(--run)"></i></span>`;
     $("#sim-exe-"+fn).innerHTML = exe.length
-      ? `<span class="muted">Em execução:</span> ` + exe.map(id=>{ const e = estacaPorId(id); return `<span class="chip run" data-id="${esc(id)}">${esc(e.estaca)} <span class="muted">${esc(e.segmento)}</span></span>`; }).join("")
+      ? `<span class="muted">Em execução:</span> ` + exe.map(id=>{ const e = estacaPorId(id); return `<span class="chip run" role="button" tabindex="0" data-id="${esc(id)}">${esc(e.estaca)} <span class="muted">${esc(e.segmento)}</span></span>`; }).join("")
       : '<span class="muted">Nenhuma estaca em execução nesta data.</span>';
   }
 }
@@ -2409,13 +2427,13 @@ function renderPlanoAtaque(){
   for (const fo of folhasPlano()){
     const w = janelaSemana(P.inicio, fo), its = P.itens.filter(i=>String(i.semana)===fo), ids = its.map(i=>i.id);
     const bs = [...new Set(its.map(i=>i.balsa).filter(b=>b!=null && b!==""))].sort();
-    linhas.push(`<tr class="click" data-ini="${w ? w[0] : ""}"><td><b>${esc(fo)}</b></td><td>${w ? `${fmtData(w[0])} a ${fmtData(w[1])}` : "—"}</td><td class="num">${ids.length}</td><td class="num">${bs.length || "—"}</td>
-      <td style="white-space:normal">${its.map(it=>{ const e = estacaPorId(it.id); return e ? `<span class="chip" data-id="${esc(it.id)}" title="${it.balsa ? "Balsa " + esc(it.balsa) : ""}">${esc(e.estaca)} <span class="muted">${esc(e.segmento)}${it.balsa ? " · B" + esc(it.balsa) : ""}</span></span>` : ""; }).join(" ")}</td></tr>`);
+    linhas.push(`<tr tabindex="0" class="click" data-ini="${w ? w[0] : ""}"><td><b>${esc(fo)}</b></td><td>${w ? `${fmtData(w[0])} a ${fmtData(w[1])}` : "—"}</td><td class="num">${ids.length}</td><td class="num">${bs.length || "—"}</td>
+      <td style="white-space:normal">${its.map(it=>{ const e = estacaPorId(it.id); return e ? `<span class="chip" role="button" tabindex="0" data-id="${esc(it.id)}" title="${it.balsa ? "Balsa " + esc(it.balsa) : ""}">${esc(e.estaca)} <span class="muted">${esc(e.segmento)}${it.balsa ? " · B" + esc(it.balsa) : ""}</span></span>` : ""; }).join(" ")}</td></tr>`);
   }
   const porData = P.itens.filter(i=>(i.semana==null || i.semana==="") && i.ini);
   if (porData.length) linhas.push(`<tr><td><b>Por data</b></td><td>${fmtData(porData.map(i=>i.ini).sort()[0])} a ${fmtData(porData.map(i=>i.fim||i.ini).sort().pop())}</td><td class="num">${porData.length}</td><td></td><td class="muted">estacas com início/fim informados diretamente</td></tr>`);
   const R = SIM.resumoProj;
-  if (R?.fim) linhas.push(`<tr class="click proj" data-ini="${R.inicio}"><td><b>${R.semanaIni}+</b></td><td>${fmtData(R.inicio)} a ${fmtData(R.fim)}</td><td class="num">${R.n}</td><td class="num">${R.nb}</td><td class="muted" style="white-space:normal">Projeção: metálicas fora do plano, na ordem da tendência, a ${fmt(R.taxa,1)} estacas/semana</td></tr>`);
+  if (R?.fim) linhas.push(`<tr tabindex="0" class="click proj" data-ini="${R.inicio}"><td><b>${R.semanaIni}+</b></td><td>${fmtData(R.inicio)} a ${fmtData(R.fim)}</td><td class="num">${R.n}</td><td class="num">${R.nb}</td><td class="muted" style="white-space:normal">Projeção: metálicas fora do plano, na ordem da tendência, a ${fmt(R.taxa,1)} estacas/semana</td></tr>`);
   $("#t-ataque").innerHTML = `<thead><tr><th>Semana</th><th>Período</th><th class="num">Qtd.</th><th class="num">Balsas</th><th>Estacas</th></tr></thead><tbody>${linhas.join("")}</tbody>`;
 }
 // Projeção do restante pela produtividade do plano
@@ -2454,8 +2472,8 @@ $("#sim-restaurar").onclick = () => {
   salvar(); renderSim(); toast("Plano de ataque REV00 restaurado");
 };
 // Modelo/planilha do plano atual: todas as estacas, com semana e datas calculadas
-$("#sim-modelo").onclick = () => {
-  if (typeof XLSX==="undefined") return alert("É necessário internet para gerar arquivos .xlsx.");
+$("#sim-modelo").onclick = async () => {
+  try { await carregarXLSX(); } catch(e){ return alert("É necessário internet para gerar arquivos .xlsx."); }
   const PA = janelasPlanoAtaque(), sem = new Map((S.planoAtaque?.itens||[]).map(i=>[i.id, i.semana])), bal = new Map((S.planoAtaque?.itens||[]).map(i=>[i.id, i.balsa]));
   const d = s => s ? new Date(s+"T12:00") : null;
   const linhas = S.estacas.slice().sort((a, b)=>ordSeg(a.segmento, b.segmento) || ordSeg(a.estaca, b.estaca)).map(e=>{
@@ -2474,12 +2492,13 @@ $("#sim-modelo").onclick = () => {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(inst), "Instruções");
   XLSX.writeFile(wb, `plano_execucao_estacas_${hoje()}.xlsx`);
 };
-$("#sim-importar").onclick = () => { if (typeof XLSX==="undefined") return alert("É necessário internet para ler arquivos .xlsx."); $("#i-ataque").click(); };
+$("#sim-importar").onclick = () => $("#i-ataque").click();
 $("#i-ataque").onchange = async ev => {
   const file = ev.target.files[0]; ev.target.value = ""; if (!file) return;
   try {
+    await carregarXLSX();
     let wb;
-    if (/\.(csv|txt)$/i.test(file.name)){ const txt = await file.text(); wb = XLSX.read(txt, {type:"string", FS: (txt.split(";").length > txt.split(",").length ? ";" : ","), cellDates:true}); }
+    if (/\.(csv|txt)$/i.test(file.name)){ const txt = await file.text(); wb = XLSX.read(txt, {type:"string", FS: (txt.split(";").length > txt.split(",").length ? ";" : ","), raw:true}); }   // raw: a biblioteca leria 05/11 como 11 de maio
     else wb = XLSX.read(await file.arrayBuffer(), {cellDates:true});
     const ws = wb.Sheets[wb.SheetNames.find(n=>/plano/i.test(n)) || wb.SheetNames[0]];
     const rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:null});
@@ -2573,11 +2592,12 @@ function svgPlanta(es, W, H){
 // previsto e tendência na mesma data. Os dados são recortados só durante o desenho e voltam em seguida.
 function renderRelatorio(){
   const ate = periodoRelatorio()[1], ref = ate < hoje() ? ate : hoje(), cedo = d => !d || d <= ref;
-  const orig = {apontamentos: S.apontamentos, blocos: S.blocos, interferencias: S.interferencias};
+  const orig = {apontamentos: S.apontamentos, blocos: S.blocos, itensGrupo: S.itensGrupo, interferencias: S.interferencias};
   try {
     S.apontamentos = orig.apontamentos.filter(a=>cedo(a.data));
     S.blocos = Object.fromEntries(Object.entries(orig.blocos || {}).map(([k, r])=>[k,
       Object.fromEntries(Object.entries(r).filter(([, d])=>!/^\d{4}-\d{2}-\d{2}$/.test(d) || cedo(d)))]));
+    S.itensGrupo = Object.fromEntries(Object.entries(orig.itensGrupo).filter(([, x])=>cedo(x.data)));
     S.interferencias = Object.fromEntries(Object.entries(orig.interferencias || {}).map(([k, l])=>[k, l.filter(x=>cedo(x.data))]).filter(([, l])=>l.length));
     C = calcular(ref); desenharRelatorio(ate);
   } finally { Object.assign(S, orig); C = calcular(); }
@@ -2601,7 +2621,7 @@ function desenharRelatorio(hj){
   const intf = st.filter(s=>s.status==="Interferência").length;
   const pc = v => fmt(v*100, 2) + "%";
   const av = avancoPond(lista), bl = previstoPond(lista, hj, "bl"), td = comCron ? previstoPond(lista, hj, "td") : null;
-  const desvio = (r, p) => { const d = (r - p)*100; return `<span class="${d < -0.005 ? "rf-neg" : "rf-pos"}">${d >= 0 ? "+" : ""}${fmt(d, 2)} p.p.</span>`; };
+  const desvio = (r, p) => { const d = (r - p)*100; return `<span class="${d < -0.005 ? "rf-neg" : "rf-pos"}">${d >= 0 ? "+" : ""}${fmt(d, 2)}%</span>`; };
   const recorte = [AREA_NOME[area], DISC_NOME[disc], nomeSegs(seg)].filter(Boolean).join(" · ");
   // barra com marcadores de previsto
   const barra = (r, b, t, alta) => `<div class="rf-barra${alta ? " alta" : ""}"><i style="width:${Math.min(100, r*100)}%"></i>
@@ -2734,7 +2754,7 @@ $("#rel-disc").onchange = ev => { relSeg("p-disc", ev.target.value); renderPaine
 $("#rel-seg").onchange = ev => { const v = ev.target.value.split(",");
   document.querySelectorAll("#p-seg button").forEach(b=>b.classList.toggle("on", v.includes(b.dataset.v))); renderPainel(); renderRelatorio(); };
 // imagem PNG da folha (html2canvas, baixado na primeira vez)
-function carregarScript(src){ return new Promise((ok, erro)=>{ if ([...document.scripts].some(s=>s.src===src)) return ok();
+function carregarScript(src){ return new Promise((ok, erro)=>{
   const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = erro; document.head.appendChild(s); }); }
 $("#rel-png").onclick = async () => {
   const b = $("#rel-png"); b.disabled = true; b.textContent = "Gerando…";

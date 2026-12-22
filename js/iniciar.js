@@ -10,24 +10,13 @@
       e passa a receber ao vivo o que os outros lançarem.
    O modo só decide o que aparece: as regras do Firestore recusam no servidor qualquer leitura ou gravação
    sem o papel certo, mesmo que alguém altere a página. */
-import { ligarAnalytics } from "../firebase/firebase-init.js";
+import { ligarAnalytics } from "../../controles/firebase/firebase-init.js";
+import { lerSessao, script, carregarXLSX, carregar3D } from "../../controles/js/sessao.js";
+import "../../controles/js/teclado.js";
+import { montar as montarConta } from "../../controles/js/conta.js";
 
 const V = new URL(import.meta.url).searchParams.get("v");            // versão (ver importmap no HTML)
 const comV = (u) => (V ? `${u}?v=${V}` : u);
-const script = (src) => new Promise((ok, erro) => {
-  const s = document.createElement("script");
-  s.src = src; s.onload = ok; s.onerror = () => erro(new Error("não foi possível carregar " + src));
-  document.body.appendChild(s);
-});
-// quem nunca entrou neste navegador (em nenhum dos controles) não baixa o módulo de login
-const jaEntrou = () => { try { return ["dragagem.conta", "otws.conta"].some((k) => localStorage.getItem(k) === "1"); } catch (e) { return false; } };
-
-async function lerSessao() {
-  if (!jaEntrou()) return { email: null, papel: null };
-  try { return await (await import("../firebase/conta.js")).sessao(); }
-  catch (e) { console.warn("Login:", e); return { email: null, papel: null, erro: e }; }
-}
-
 // mensagem sob o esqueleto (js/esqueleto.js); em caso de erro, troca o esqueleto por um aviso
 const aviso = (msg) => { const el = document.getElementById("sk-texto"); if (el) el.textContent = msg; };
 const erroNaTela = (msg) => {
@@ -65,6 +54,7 @@ async function iniciar() {
 
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/dados/fundo.js"));
+  Object.assign(window, { carregarXLSX, carregar3D });       // js/app.js não é módulo
   await script(comV("js/app.js"));
   { const c = document.getElementById("carregando"); c.classList.add("sai"); setTimeout(() => (c.hidden = true), 400); }   // esmaece sobre a página que entra
   document.body.classList.add("pronto");          // a página entra com um fade, como na dragagem
@@ -82,8 +72,8 @@ async function iniciar() {
   };
   perdidas.forEach((d, parte) => aoMudar(parte, d));
 
-  const conta = await import(comV("./conta.js"));
-  conta.montar(ses, { comV });
+  carregar3D().catch((e) => console.warn(e));                // adianta a vista 3D, com a página já aberta
+  montarConta(ses, { verComo: { chave: "estacas.verComo", perfis: [["gestao", "Gestão"], ["campo", "Produção (tudo)"], ["campo-arm", "Produção (armação e concretagem)"], ["fiscal", "Fiscal"], ["publico", "Público (sem login)"]] } });
   ligarAnalytics().catch(() => {});
 }
 

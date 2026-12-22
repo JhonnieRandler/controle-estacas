@@ -1,0 +1,23 @@
+// Confere o avanço físico das estacas (js/app.js): realizado e previsto com os mesmos pesos do cronograma.
+// Uso: node ferramentas/testar_avanco.mjs
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+// app.js é um script de página: aproveita só os trechos do cálculo
+const js = readFileSync(new URL("../js/app.js", import.meta.url), "utf8").replace(/\r/g, "");
+const corta = (a, b) => { const i = js.indexOf(a), j = js.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return js.slice(i, j); };
+const trecho = corta("const pesoAvanco =", "function renderPainel()") + corta("function previstoPond(", "// planta em SVG");
+const G = { arrasamento: { id: "ARR", peso: 60, c: 0 }, extras: [{ id: "PC", peso: 40, c: 0 }] };
+const S = { estacas: ["a", "b"].map((id) => ({ id })), itensGrupo: {} }, C = { statusEst: {}, blocos: {} };
+const PESO = new Map(S.estacas.map((e) => [e.id, { grupo: "g", pesoAv: 50 }])), GRUPOS = new Map([["g", G]]);
+const frac = (l) => l.reduce((s, o) => s + o.peso * o.c, 0) / l.reduce((s, o) => s + o.peso, 0);
+const { avancoPond, previstoPond } = new Function("S", "C", "PESO", "GRUPOS", "fracAtividades", "tipoChave", "difDias", `${trecho}; return { avancoPond, previstoPond };`)(S, C, PESO, GRUPOS, frac, () => "", () => 0);
+const estado = (a, b, pc) => { C.statusEst = { a: { arrConcl: a, pct: 6 / 7 }, b: { arrConcl: b, pct: 6 / 7 } }; S.itensGrupo = pc ? { PC: { data: "2026-12-01" } } : {}; return avancoPond(S.estacas); };
+const igual = (x, y) => assert.ok(Math.abs(x - y) < 1e-9, `${x} ≠ ${y}`);
+igual(estado(false, false, false), 0);       // 6 de 7 etapas sem arrasar: ainda não conta
+igual(estado(true, false, false), 0.3);      // uma de duas arrasada: metade do peso do arrasamento
+igual(estado(true, true, false), 0.6);
+igual(estado(true, true, true), 1);          // com a prova de carga: o grupo inteiro
+// atividades iguais no P6 dão previsto igual ao realizado
+G.arrasamento.c = 0.5; igual(previstoPond(S.estacas, "", "bl"), estado(true, false, false));
+G.arrasamento.c = 1; G.extras[0].c = 1; igual(previstoPond(S.estacas, "", "bl"), estado(true, true, true));
+console.log("ok");

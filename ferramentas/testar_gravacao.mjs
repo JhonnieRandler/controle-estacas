@@ -1,4 +1,4 @@
-// Confere a gravação (firebase/estacas.js) e a escuta (firebase/controles.js) com um Firestore de mentira.
+// Confere a gravação (firebase/estacas.js) e a escuta (controles/firebase/controles.js) com um Firestore de mentira.
 // Uso: node ferramentas/testar_gravacao.mjs
 import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
@@ -26,7 +26,7 @@ const alvo = new EventTarget();
 globalThis.addEventListener = alvo.addEventListener.bind(alvo); globalThis.dispatchEvent = alvo.dispatchEvent.bind(alvo);
 
 const { criarSync } = await import("../firebase/estacas.js");
-const { ouvir } = await import("../firebase/controles.js");
+const { ouvir } = await import("../../controles/firebase/controles.js");
 
 // 1. segundo lançamento feito enquanto o primeiro ainda não foi confirmado: sai na hora e não se perde
 const ap = (id) => ({ id, estacaId: "02|E1", etapa: "ESC", data: "2026-12-20" });

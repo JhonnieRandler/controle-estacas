@@ -27,8 +27,8 @@
    Por que agrupado por segmento: cada pessoa que abre o painel lê ~15 documentos em vez de milhares (a cota
    gratuita do Firestore conta leituras por documento). Cada apontamento é gravado no SEU campo
    (itens.<id>), então duas pessoas lançando ao mesmo tempo no mesmo segmento não se atrapalham. */
-import { db } from "./firebase-init.js";
-import { refControle, refColecao, refDoc, atualizarControle, registrarPublicacao, ouvir, acompanhar } from "./controles.js";
+import { db } from "../../controles/firebase/firebase-init.js";
+import { refControle, refColecao, refDoc, atualizarControle, registrarPublicacao, ouvir, acompanhar } from "../../controles/firebase/controles.js";
 import {
   writeBatch, FieldPath, deleteField, serverTimestamp, doc, getDocs, query, where,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
