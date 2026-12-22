@@ -12,14 +12,15 @@ rules_version = '2';
 //                                marcado em acessos/{e-mail}.pode: "estacas" (apontamentos, interferências,
 //                                blocos, provas de carga), "armacao" (tramos), "concretagem" (apontamentos de injeção e
 //                                concretagem; a etapa é conferida no app e fica no histórico) e/ou "premoldados"
-//                                (concretagem das peças na fábrica, em controles/premoldados/fabricacao); sem a lista,
+//                                (concretagem e montagem das peças, em controles/premoldados/fabricacao); sem a lista,
 //                                as três das estacas (pré-moldados só marcando). Quem só tem "premoldados" não grava
-//                                nada das estacas, nem o histórico delas
-//   papel "gestao" ............. + lê tudo (cronograma, planos, texto interno), sem gravar nada
+//                                nada das estacas, nem o histórico delas. Cria e altera, mas nunca apaga um documento
+//                                inteiro; em pré-moldados, acrescenta ou tira um lançamento por vez, só os próprios
+//   papel "gestao" ............. + lê cronograma, planos e texto interno (não o histórico), sem gravar nada
 //   papel "admin" .............. + grava tudo e gerencia a lista de acessos (coleção acessos)
 //   marcação "gerencial" ....... lê o painel gerencial (coleção gerencial); o admin sempre lê
 //   quem entrou ............... grava o próprio registro (usuarios) e pode pedir acesso (solicitacoes)
-// Histórico (controles/estacas/historico): quem grava acrescenta uma linha com o próprio e-mail; ninguém altera
+// Histórico (controles/{controle}/historico): só o administrador lê; quem grava acrescenta uma linha com o próprio e-mail; ninguém altera
 // nem apaga. O admin pode acrescentar linhas de migração (migracao: true) em nome de outra pessoa.
 // Nomes antigos ainda aceitos até todos os acessos serem regravados: editor = admin; cronograma e gerente = gestao
 // (gerente também lê o gerencial); producao = campo.
@@ -47,6 +48,28 @@ service cloud.firestore {
     function ehFiscal() { return papel() == 'fiscal'; }
     // Campo: o que pode lançar (lista "pode" no acesso; sem ela, tudo)
     function podeLancar(tipo) { return ehCampo() && tipo in get(refAcesso()).data.get('pode', ['estacas', 'armacao', 'concretagem']); }
+    // Pré-moldados: compara os lançamentos (itens) antes e depois. A Produção acrescenta ou tira no máximo um por
+    // gravação, em nome próprio e no formato certo, e não altera os que já existem.
+    function lancamentoPremoldadoOk(id) {
+      let antes = resource == null ? {} : resource.data.get('itens', {});
+      let depois = request.resource.data.get('itens', {});
+      let novas = depois.keys().removeAll(antes.keys());
+      let tiradas = antes.keys().removeAll(depois.keys());
+      return request.resource.data.keys().hasOnly(['itens', 'atualizado_em'])
+        && depois.diff(antes).changedKeys().size() == 0
+        && novas.size() + tiradas.size() <= 1
+        && (novas.size() == 0 || itemPremoldadoOk(id, depois[novas[0]]))
+        && (tiradas.size() == 0 || antes[tiradas[0]].por == meuEmail());
+    }
+    function itemPremoldadoOk(id, i) {
+      return i.keys().hasOnly(['id', 'seg', 'tipo', 'qtd', 'data', 'por', 'porNome', 'criadoEm'])
+        && i.por == meuEmail()
+        && i.data is string && i.data.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && i.seg is string && i.seg.size() <= 20
+        && i.tipo is string && i.tipo.size() <= 20
+        && (i.get('porNome', null) == null || (i.porNome is string && i.porNome.size() <= 120))
+        && (id != 'concretagem' || (i.qtd is int && i.qtd >= 1 && i.qtd <= 500));
+    }
     function veCronograma() { return ehAdmin() || ehGestao(); }
     function veInterno() { return ehAdmin() || ehGestao() || ehCampo(); }
     function veGerencial() {
@@ -130,11 +153,11 @@ service cloud.firestore {
       }
       // histórico das alterações das estacas: só acrescenta, sempre com o e-mail de quem gravou
       match /historico/{id} {
-        allow read: if veCronograma();
+        allow read: if ehAdmin();   // quem alterou o quê: só o administrador (Gestão não)
         allow create: if (ehEditor()
             || (controle == 'estacas' && (podeLancar('estacas') || podeLancar('armacao') || podeLancar('concretagem')))
             || (controle == 'premoldados' && podeLancar('premoldados')))
-          && request.resource.data.keys().hasOnly(['em', 'por', 'porNome', 'tipo', 'acao', 'alvo', 'item', 'antes', 'depois', 'migracao'])
+          && request.resource.data.keys().hasOnly(['em', 'por', 'porNome', 'tipo', 'acao', 'alvo', 'item', 'antes', 'depois', 'migracao', 'motivo'])
           && request.resource.data.em == request.time
           && (request.resource.data.por == meuEmail() || (ehAdmin() && request.resource.data.get('migracao', false) == true));
       }
@@ -153,15 +176,18 @@ service cloud.firestore {
           || (controle == 'estacas' && subcolecao == 'interno' && (veInterno() || (ehFiscal() && id == 'interferencias')))
           || (controle == 'estacas' && subcolecao == 'planos' && veCronograma())
           || (controle == 'premoldados' && subcolecao == 'fabricacao');
-        allow write: if (ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes', 'historico']))
+        allow write: if ehEditor() && !(subcolecao in ['ciclos', 'cronograma', 'publicacoes', 'historico']);
+        // Produção: sem delete, para ninguém apagar um segmento inteiro
+        allow create, update: if
           // shortcut: a regra não vê a etapa dentro do documento do segmento; quem só concreta é limitado pelo app e
           // registrado no histórico. Se precisar travar no servidor, separar os apontamentos por etapa.
-          || (controle == 'estacas' && podeLancar('concretagem') && subcolecao in ['apontamentos', 'interno'])
+          (controle == 'estacas' && podeLancar('concretagem') && subcolecao in ['apontamentos', 'interno'])
           || (controle == 'estacas' && podeLancar('estacas') && (subcolecao in ['apontamentos', 'interno']
               || (subcolecao == 'campo' && id in ['interferencias', 'blocos', 'ensaios'])))
           || (controle == 'estacas' && podeLancar('armacao') && subcolecao == 'campo' && id == 'armacao')
-          // pré-moldados: a Produção com a marcação grava os lançamentos de concretagem das peças
-          || (controle == 'premoldados' && podeLancar('premoldados') && subcolecao == 'fabricacao' && id == 'concretagem');
+          // pré-moldados: a Produção com a marcação grava a concretagem (por tipo) e a montagem (por peça)
+          || (controle == 'premoldados' && podeLancar('premoldados') && subcolecao == 'fabricacao' && id in ['concretagem', 'montagem']
+              && lancamentoPremoldadoOk(id));
       }
     }
 

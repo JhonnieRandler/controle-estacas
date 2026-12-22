@@ -20,7 +20,7 @@
    controles/estacas/cronograma/extrato   { dados: JSON }   extrato novo importado (substitui datas/pesos) (idem)
    controles/estacas/publicacoes/{auto}   histórico das cargas grandes (restaurar backup, cronograma base)
    controles/estacas/historico/{auto}     { em, por, porNome, tipo, acao, alvo, item, antes, depois }  uma linha por alteração,
-                                          gravada na mesma operação; só acrescenta (Gestão e admin leem)
+                                          gravada na mesma operação; só acrescenta (só o administrador lê)
    controles/cronograma/cronograma/atividades   { dados: JSON }  cronograma comum do Painel Gerencial (datas e
                                           pesos de todas as atividades do P6); o app usa as suas pelo ID  (idem)
 
@@ -28,9 +28,9 @@
    gratuita do Firestore conta leituras por documento). Cada apontamento é gravado no SEU campo
    (itens.<id>), então duas pessoas lançando ao mesmo tempo no mesmo segmento não se atrapalham. */
 import { db } from "./firebase-init.js";
-import { refControle, refColecao, refDoc, atualizarControle, registrarPublicacao } from "./controles.js";
+import { refControle, refColecao, refDoc, atualizarControle, registrarPublicacao, ouvir, acompanhar } from "./controles.js";
 import {
-  onSnapshot, writeBatch, FieldPath, deleteField, serverTimestamp, doc, getDocs, query, where,
+  writeBatch, FieldPath, deleteField, serverTimestamp, doc, getDocs, query, where,
 } from "https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js";
 
 export const ID = "estacas";
@@ -57,19 +57,19 @@ const intObs = (m) => { const o = {}; for (const l of Object.values(m || {})) fo
 export function vigiar({ cronograma, interno }, aoMudar) {
   const partes = {}, prontos = new Set(), paradas = [];
   const fontes = [
-    ["controle", (cb, erro) => onSnapshot(refControle(ID), (d) => cb(d.exists() ? d.data() : null), erro)],
-    ["cadastro", (cb, erro) => onSnapshot(refColecao(ID, "cadastro"), (s) => cb(s.docs.map((d) => ({ _id: d.id, ...d.data() }))), erro)],
-    ["apontamentos", (cb, erro) => onSnapshot(refColecao(ID, "apontamentos"), (s) => cb(s.docs.map((d) => ({ _id: d.id, ...d.data() }))), erro)],
-    ["campo", (cb, erro) => onSnapshot(refColecao(ID, "campo"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
+    ["controle", (cb, erro) => ouvir(refControle(ID), (d) => cb(d.exists() ? d.data() : null), erro)],
+    ["cadastro", (cb, erro) => ouvir(refColecao(ID, "cadastro"), (s) => cb(s.docs.map((d) => ({ _id: d.id, ...d.data() }))), erro)],
+    ["apontamentos", (cb, erro) => ouvir(refColecao(ID, "apontamentos"), (s) => cb(s.docs.map((d) => ({ _id: d.id, ...d.data() }))), erro)],
+    ["campo", (cb, erro) => ouvir(refColecao(ID, "campo"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
   ];
   // fiscal: só a descrição das interferências; os demais perfis com login: todo o texto interno
-  if (interno === "fiscal") fontes.push(["interno", (cb, erro) => onSnapshot(refDoc(ID, "interno", "interferencias"), (d) => cb({ interferencias: d.exists() ? d.data() : {} }), erro)]);
-  else if (interno) fontes.push(["interno", (cb, erro) => onSnapshot(refColecao(ID, "interno"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)]);
+  if (interno === "fiscal") fontes.push(["interno", (cb, erro) => ouvir(refDoc(ID, "interno", "interferencias"), (d) => cb({ interferencias: d.exists() ? d.data() : {} }), erro)]);
+  else if (interno) fontes.push(["interno", (cb, erro) => ouvir(refColecao(ID, "interno"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)]);
   if (cronograma) fontes.push(
-    ["planos", (cb, erro) => onSnapshot(refColecao(ID, "planos"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
-    ["cronograma", (cb, erro) => onSnapshot(refColecao(ID, "cronograma"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
+    ["planos", (cb, erro) => ouvir(refColecao(ID, "planos"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
+    ["cronograma", (cb, erro) => ouvir(refColecao(ID, "cronograma"), (s) => cb(Object.fromEntries(s.docs.map((d) => [d.id, d.data()]))), erro)],
     // cronograma comum publicado pelo Painel Gerencial a cada semana (datas e pesos de todas as atividades do P6)
-    ["p6", (cb, erro) => onSnapshot(refDoc("cronograma", "cronograma", "atividades"), (d) => cb(d.exists() ? d.data() : null), erro)],
+    ["p6", (cb, erro) => ouvir(refDoc("cronograma", "cronograma", "atividades"), (d) => cb(d.exists() ? d.data() : null), erro)],
   );
   return new Promise((ok) => {
     const erros = {};
@@ -137,7 +137,6 @@ function montar(p, cronograma) {
 export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
   const soCampo = nivel !== "admin";
   let base = clone(estadoInicial);
-  let fila = Promise.resolve();
 
   function operacoes(S) {
     const ops = [], docsTocados = new Set();
@@ -218,6 +217,8 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
     return ops;
   }
 
+  // A diferença e a nova referência saem na hora da chamada: se esperassem a gravação anterior, uma atualização
+  // recebida nesse meio-tempo apagaria da memória o que ainda não foi enviado. O Firestore envia os lotes em ordem.
   async function gravar(S) {
     const ops = operacoes(S);
     if (!ops.length) return 0;
@@ -225,14 +226,17 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
       interferencias: S.interferencias, equipamentos: S.equipamentos, armacao: S.armacao,
       plano: S.plano, planoAtaque: S.planoAtaque, cronoExtrato: S.cronoExtrato });
     // lotes de até 450 operações (limite do Firestore: 500); as "set merge" de criação vêm antes das "update"
+    const envios = [];
     for (let i = 0; i < ops.length; i += 450) {
       const b = writeBatch(db);
       ops.slice(i, i + 450).forEach((f) => f(b));
-      await b.commit();
+      envios.push(b.commit());
     }
     // campo: só o que ele grava passa a ser a referência (o resto não foi gravado)
-    if (soCampo) { for (const k of ["armacao", "apontamentos", "blocos", "interferencias", "ensaios"]) base[k] = alvo[k]; return ops.length; }
-    base = alvo;
+    if (soCampo) for (const k of ["armacao", "apontamentos", "blocos", "interferencias", "ensaios"]) base[k] = alvo[k];
+    else base = alvo;
+    await Promise.all(envios);      // recusado: o Firestore desfaz e o ouvinte devolve o estado do servidor (receber)
+    if (soCampo) return ops.length;
     await atualizarControle(ID, { nome: "Controle de estacas", schema: 1 });
     return ops.length;
   }
@@ -252,8 +256,8 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
       for (let i = 0; i < ops.length; i += 450) { const b = writeBatch(db); ops.slice(i, i + 450).forEach((f) => f(b)); await b.commit(); }
       return ops.length;
     },
-    /** Grava as diferenças em relação ao último estado gravado (em fila: uma gravação por vez). */
-    salvar(S) { const p = fila.then(() => gravar(S)); fila = p.catch(() => {}); return p; },
+    /** Grava as diferenças em relação ao último estado gravado ou recebido. */
+    salvar(S) { return acompanhar(gravar(S)); },
     /** Alguém mudou o banco: atualiza a referência para não desfazer a mudança na próxima gravação. */
     receber(parte) { for (const k of Object.keys(parte)) base[k] = clone(parte[k]); },
   };
@@ -262,7 +266,7 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
 /* ---------- cronograma ---------- */
 /** Versão pública do cronograma: só o necessário para o avanço ponderado e o previsto da baseline
     (pesos e datas da baseline). Sem nomes de atividades, sem tendência. */
-/** Histórico de uma estaca (ou bloco/chave), do mais novo para o mais antigo. Só Gestão e admin conseguem ler. */
+/** Histórico de uma estaca (ou bloco/chave), do mais novo para o mais antigo. Só o administrador consegue ler. */
 export async function historicoDe(alvo) {
   const s = await getDocs(query(refColecao(ID, "historico"), where("alvo", "==", alvo)));
   return s.docs.map((d) => ({ id: d.id, ...d.data(), em: d.data().em?.toDate?.() || null }))

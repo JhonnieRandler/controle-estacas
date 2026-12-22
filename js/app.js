@@ -51,7 +51,7 @@ const ensaiosDe = id => ENSAIOS.filter(x=>x.estacaId===id);
 // (procedimento Arcos: mínimo de 10 dias, sugere 14); a data não pode ser anterior à concretagem
 const concretadaEm = id => S.apontamentos.filter(a=>a.estacaId===id && ET_CONC.has(a.etapa) && a.concluida).map(a=>a.data).sort()[0] || null;
 const inpEnsaio = x => { const c = concretadaEm(x.estacaId), v = S.ensaios[x.tag]?.data || "";
-  return `<input type="date" data-ensaio="${x.tag}" value="${esc(v)}" ${c ? `min="${c}"` : ""} ${CAMPO && (c || v) ? "" : "disabled"}
+  return `<input type="date" data-ensaio="${x.tag}" value="${esc(v)}" ${c ? `min="${esc(c)}"` : ""} ${CAMPO && (c || v) ? "" : "disabled"}
     title="${c ? `Estaca concretada em ${fmtData(c)}; o ensaio pede cura mínima de 10 dias` : "Libera depois da concretagem da estaca"}">`; };
 // Cura automática: CURA_DIAS dias após a conclusão da injeção da estaca e da concretagem do bloco
 const CURA_DIAS = 3;
@@ -84,7 +84,8 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 const num = v => { if (v === "" || v == null) return null; const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
 const fmt = (v, d = 2) => v == null || !Number.isFinite(v) ? "–" : v.toLocaleString("pt-BR", {minimumFractionDigits:d, maximumFractionDigits:d});
-const fmtData = s => s ? s.split("-").reverse().join("/") : "";
+// vai para innerHTML: o texto vem do banco e é tratado aqui
+const fmtData = s => s ? esc(String(s).split("-").reverse().join("/")) : "";
 const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
 function toast(msg){ const t=$("#toast"); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2400); }
 function download(name, blob){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
@@ -135,9 +136,9 @@ S.apontamentos ||= []; S.armacao ||= {};
   const basico = e => String(e.fase_projeto||"").startsWith("Básico");
   const exec = new Map(seedEstacas().filter(e=>!basico(e)).map(e=>[e.id, e]));
   let n = 0;
-  // troca também quando saiu revisão nova do documento (ex.: DWG-00008-A → A1)
-  S.estacas = S.estacas.map(e=>{ const x = exec.get(e.id); if (x && (basico(e) || x.documento !== e.documento)){ n++; return x; } return e; });
-  if (n && EDITOR) setTimeout(()=>{ salvar(); toast(`Cadastro atualizado: ${n} estacas com a revisão atual do projeto executivo`); }, 600);
+  // só as de projeto básico: a revisão executiva que está no Firebase (importada por CSV) prevalece sobre a do arquivo
+  S.estacas = S.estacas.map(e=>{ const x = exec.get(e.id); if (x && basico(e)){ n++; return x; } return e; });
+  if (n && EDITOR) setTimeout(()=>{ salvar(); toast(`Cadastro atualizado: ${n} estacas de projeto básico passaram para o executivo`); }, 600);
 }
 S.equipamentos ||= {};   // equipamentos cadastrados (aba Dados): {id: {nome, tipo, ativo}}
 S.itensGrupo ||= {};   // provas de carga das metálicas: {atividadeId: {data}}
@@ -1084,7 +1085,7 @@ function renderEstacas(){
       <td>${p?`${fmtData(p.exBl[0])} – ${fmtData(p.exBl[1])}`:""}</td>${VE_CRON ? `<td>${p?`${fmtData(p.exTd[0])} – ${fmtData(p.exTd[1])}`:""}</td>` : ""}<td>${fmtData(s.ultima)}</td></tr>`; }).join("")
   }</tbody>`;
 }
-const inpBloco = (b, et, min, hab) => `<input type="date" data-bloco="${esc(b.chave)}" data-et="${et}" value="${esc(S.blocos[b.chave]?.[et] || "")}" ${min ? `min="${min}"` : ""} ${hab && CAMPO ? "" : "disabled"}>`;
+const inpBloco = (b, et, min, hab) => `<input type="date" data-bloco="${esc(b.chave)}" data-et="${et}" value="${esc(S.blocos[b.chave]?.[et] || "")}" ${min ? `min="${esc(min)}"` : ""} ${hab && CAMPO ? "" : "disabled"}>`;
 function renderBlocos(){
   const fsg = $("#f-seg").value;
   const lista = Object.values(C.blocos).filter(b=>!fsg || b.segmento===fsg).sort((a, b)=>ordSeg(a.segmento, b.segmento) || ordSeg(a.nome, b.nome));
@@ -1138,7 +1139,6 @@ function renderEnsaios(){
 }
 const mudarEnsaio = ev=>{
   const i = ev.target.closest("[data-ensaio]"); if (!i) return;
-  if (i.value) S.ensaios[i.dataset.ensaio] = {data: i.value}; else delete S.ensaios[i.dataset.ensaio];
   const x = ENSAIOS.find(y=>y.tag===i.dataset.ensaio), c = concretadaEm(x.estacaId);
   if (i.value && (!c || i.value < c)){ toast(c ? `A data não pode ser antes da concretagem (${fmtData(c)})` : "A estaca ainda não foi concretada"); i.value = S.ensaios[x.tag]?.data || ""; return; }
   if (i.value) S.ensaios[i.dataset.ensaio] = {data: i.value}; else delete S.ensaios[i.dataset.ensaio];
@@ -1172,7 +1172,7 @@ function linhaApont(a, comEstaca){
     <td>${esc(a.hi||"")}–${esc(a.hf||"")}</td><td class="num">${fmt(r.horas,2)}</td><td class="num">${fmt(r.cotaIni)}</td><td class="num">${fmt(a.cota)}</td><td class="num">${fmt(r.metros)}</td>
     <td class="num">${fmt(r.prod)}</td><td class="num">${fmt(a.volume)}</td><td>${esc(nomeEquip(a))}</td><td>${esc(a.equipe||"")}</td><td>${a.concluida?"✔":""}</td>
     <td style="white-space:normal;min-width:140px">${esc(a.obs||"")}</td>
-    <td>${podeEt(a.etapa) ? `<button class="btn sec sm" data-edit="${a.id}">Editar</button> <button class="btn danger sm" data-del="${a.id}">Excluir</button>` : ""}</td></tr>`;
+    <td>${podeEt(a.etapa) ? `<button class="btn sec sm" data-edit="${esc(a.id)}">Editar</button> <button class="btn danger sm" data-del="${esc(a.id)}">Excluir</button>` : ""}</td></tr>`;
 }
 const cabApont = comEstaca => `<thead><tr><th>Data</th>${comEstaca?"<th>Estaca</th>":""}<th>Etapa</th><th>Horário</th><th class="num">Horas</th><th class="num">Cota ini.</th><th class="num">Cota fim</th><th class="num">Metros</th><th class="num">m/h</th><th class="num">Vol. m³</th><th>Equipamento</th><th>Equipe</th><th>Concl.</th><th>Obs.</th><th></th></tr></thead>`;
 
@@ -1308,7 +1308,7 @@ $("#sem-det").addEventListener("click", ev=>{ const c = ev.target.closest("[data
 /* ===================== DETALHE / FORMULÁRIO ===================== */
 // clique numa estaca (planta, listas, 3D): vista explodida para todos; a ficha de apontamentos abre pelo botão dela
 function abrirEstaca(id){ VX.abrir(id); }
-// histórico de uma estaca (Gestão e admin): quem lançou, alterou ou excluiu, com o antes e o depois.
+// histórico de uma estaca (só o administrador): quem lançou, alterou ou excluiu, com o antes e o depois.
 // Exclusão de apontamento pode ser desfeita por quem lança estacas (volta o apontamento como era).
 const NOME_HIST = { apontamento: "apontamento", armacao: "armação", interferencia: "interferência", blocos: "bloco", ensaio: "prova de carga" };
 const ACAO_HIST = { criar: "lançou", alterar: "alterou", excluir: "excluiu" };
@@ -1322,7 +1322,7 @@ async function mostrarHistorico(id){
     const desfaz = CAMPO && h.tipo === "apontamento" && h.acao === "excluir" && h.antes && !S.apontamentos.some(a=>a.id===h.item)
       ? ` <button type="button" class="btn sec sm" data-restaura="${esc(h.id)}">Restaurar</button>` : "";
     return `<tr><td>${h.em ? h.em.toLocaleDateString("pt-BR") + " " + h.em.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) : ""}</td><td><b>${esc(h.porNome || h.por || "—")}</b></td>
-      <td>${ACAO_HIST[h.acao] || h.acao} ${NOME_HIST[h.tipo] || esc(h.tipo)} ${oque}${h.migracao ? ' <span class="muted">(atribuído na migração)</span>' : ""}${desfaz}</td></tr>`; }).join("")}</tbody></table>`
+      <td>${ACAO_HIST[h.acao] || esc(h.acao)} ${NOME_HIST[h.tipo] || esc(h.tipo)} ${oque}${h.migracao ? ' <span class="muted">(atribuído na migração)</span>' : ""}${desfaz}</td></tr>`; }).join("")}</tbody></table>`
     : "Nenhuma alteração registrada ainda.";
   el.querySelectorAll("[data-restaura]").forEach(b=>b.onclick = () => {
     const h = l.find(x=>x.id===b.dataset.restaura), a = js(h.antes); if (!a) return;
@@ -1388,7 +1388,7 @@ function abrirFicha(id, editar, lancar){
       return h; })()}
     <h3 style="font-size:14px;margin:6px 0">Apontamentos</h3>
     <div style="overflow:auto"><table>${cabApont(false)}<tbody>${aps.map(x=>linhaApont(x,false)).join("") || '<tr><td colspan="14" class="muted">Nenhum apontamento ainda.</td></tr>'}</tbody></table></div>
-    ${VE_CRON ? `<details class="hist" id="hist"><summary>Histórico de alterações (quem lançou e alterou)</summary><div id="hist-l" class="muted">Carregando…</div></details>` : ""}
+    ${EDITOR ? `<details class="hist" id="hist"><summary>Histórico de alterações (quem lançou e alterou)</summary><div id="hist-l" class="muted">Carregando…</div></details>` : ""}
     ${semForm && CAMPO ? '<div class="info" style="margin-top:14px"><b>Todas as etapas desta estaca estão concluídas.</b> Para corrigir algo, use Editar no apontamento correspondente.</div>' : ""}
     <h3 style="font-size:14px;margin:14px 0 0;${semForm?"display:none":""}">${editar?"Editar apontamento":"Novo apontamento"}</h3>
     <form class="form" id="frm" style="${semForm?"display:none":""}">
@@ -1396,9 +1396,9 @@ function abrirFicha(id, editar, lancar){
       <label>Data<input type="date" name="data" value="${esc(a.data||"")}" required></label>
       <label>Hora início<input type="time" name="hi" value="${esc(a.hi||"")}"></label>
       <label>Hora fim<input type="time" name="hf" value="${esc(a.hf||"")}"></label>
-      <label data-m="cota">Cota inicial (m) <small>opcional</small><input name="cotaIni" inputmode="decimal" value="${a.cotaIni??""}" placeholder="auto"></label>
-      <label data-m="cota">Cota atingida (m)<input name="cota" inputmode="decimal" value="${a.cota??""}" placeholder="ex.: -19,90"></label>
-      <label data-m="volume">Volume (m³)<input name="volume" inputmode="decimal" value="${a.volume??""}"></label>
+      <label data-m="cota">Cota inicial (m) <small>opcional</small><input name="cotaIni" inputmode="decimal" value="${esc(a.cotaIni??"")}" placeholder="auto"></label>
+      <label data-m="cota">Cota atingida (m)<input name="cota" inputmode="decimal" value="${esc(a.cota??"")}" placeholder="ex.: -19,90"></label>
+      <label data-m="volume">Volume (m³)<input name="volume" inputmode="decimal" value="${esc(a.volume??"")}"></label>
       <label>Equipamento<select name="equipamento"><option value="">${eqOpts.length ? "— sem equipamento —" : "— cadastre na aba Dados —"}</option>${eqOpts.map(([v, n])=>`<option value="${esc(v)}" ${v===eqAtual?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
       <label>Equipe / encarregado<input name="equipe" list="dl-equipe" value="${esc(a.equipe ?? (editar?"":ultimoEquip?.equipe||""))}"></label>
       <label class="full">Observações / ocorrências<textarea name="obs" rows="2">${esc(a.obs||"")}</textarea></label>
@@ -1457,7 +1457,9 @@ function abrirFicha(id, editar, lancar){
     if (editar && editar.concluida && !reg.concluida && aps.some(x=>x.id!==editar.id && x.etapa===et.id && (x.data+(x.hi||"")) > (editar.data+(editar.hi||"")))
         && !confirm("Ao desmarcar a conclusão, os apontamentos posteriores desta etapa voltam a ser contabilizados. Continuar?")) return;
     if (et.medida==="cota" && reg.cota!=null && reg.cota > (e.cota_arrasamento_m ?? 99)) { if(!confirm("A cota atingida está acima da cota de arrasamento. Confirmar mesmo assim?")) return; }
-    if (editar) S.apontamentos[S.apontamentos.findIndex(x=>x.id===editar.id)] = reg; else S.apontamentos.push(reg);
+    const pos = editar ? S.apontamentos.findIndex(x=>x.id===editar.id) : -1;
+    if (editar && pos < 0) return alert("Este apontamento foi excluído por outra pessoa enquanto você editava. Nada foi gravado: lance de novo se ele ainda valer.");
+    if (editar) S.apontamentos[pos] = reg; else S.apontamentos.push(reg);
     const conj = et.id==="MC" && !editar ? f.getAll("conj") : [];
     for (const vid of conj) S.apontamentos.push({...reg, id: uid(), estacaId: vid});
     const nomes = conj.map(v=>estacaPorId(v)?.estaca).join(", ");
@@ -1858,7 +1860,7 @@ function renderEquipamentos(){
   const usos = id => S.apontamentos.filter(a=>a.equipamentoId===id).length;
   const eqs = Object.entries(S.equipamentos).sort(([, x], [, y])=>x.nome.localeCompare(y.nome, "pt-BR", {numeric: true}));
   $("#eq-lista").innerHTML = eqs.length ? `<table><thead><tr><th>Equipamento</th><th>Usado em</th><th class="num">Apontamentos</th><th></th></tr></thead><tbody>${eqs.map(([id, q])=>{ const n = usos(id);
-    return `<tr${q.ativo===false ? ' class="muted"' : ""}><td>${esc(q.nome)}${q.ativo===false ? " (inativo)" : ""}</td><td>${TIPO_EQ[q.tipo||""]}</td><td class="num">${n}</td><td>${EDITOR ? `<button class="btn sec sm" data-eq-nome="${id}">Renomear</button> <button class="btn sec sm" data-eq-ativo="${id}">${q.ativo===false ? "Reativar" : "Desativar"}</button>${n ? "" : ` <button class="btn danger sm" data-eq-del="${id}">Excluir</button>`}` : ""}</td></tr>`; }).join("")}</tbody></table>`
+    return `<tr${q.ativo===false ? ' class="muted"' : ""}><td>${esc(q.nome)}${q.ativo===false ? " (inativo)" : ""}</td><td>${TIPO_EQ[q.tipo||""]}</td><td class="num">${n}</td><td>${EDITOR ? `<button class="btn sec sm" data-eq-nome="${esc(id)}">Renomear</button> <button class="btn sec sm" data-eq-ativo="${esc(id)}">${q.ativo===false ? "Reativar" : "Desativar"}</button>${n ? "" : ` <button class="btn danger sm" data-eq-del="${esc(id)}">Excluir</button>`}` : ""}</td></tr>`; }).join("")}</tbody></table>`
     : '<p class="muted">Nenhum equipamento cadastrado.</p>';
   const sel = $("#eq-massa [name=eq]"), v = sel.value;
   sel.innerHTML = eqs.filter(([, q])=>q.ativo!==false).map(([id, q])=>`<option value="${esc(id)}">${esc(q.nome)}</option>`).join(""); if (v) sel.value = v;
@@ -2002,7 +2004,8 @@ $("#b-xlsx").onclick = () => {
   toast("Excel exportado");
 };
 
-$("#b-bkp").onclick = () => { download(`backup_avanco_estacas_${hoje()}.json`, new Blob([JSON.stringify(S,null,1)],{type:"application/json"})); toast("Backup baixado"); };
+const baixarBackup = (sufixo = "") => download(`backup_avanco_estacas_${hoje()}${sufixo}.json`, new Blob([JSON.stringify(S,null,1)],{type:"application/json"}));
+$("#b-bkp").onclick = () => { baixarBackup(); toast("Backup baixado"); };
 $("#b-rest").onclick = () => $("#i-rest").click();
 $("#i-rest").onchange = async ev => {
   const f = ev.target.files[0]; ev.target.value = ""; if(!f) return;
@@ -2010,8 +2013,13 @@ $("#i-rest").onchange = async ev => {
     const d = JSON.parse(await f.text());
     if (!Array.isArray(d.estacas) || !Array.isArray(d.apontamentos)) throw new Error("formato");
     if (!EDITOR) return alert("Sem acesso de edição.");
-    if (!confirm(`Gravar no Firebase o backup com ${d.estacas.length} estacas e ${d.apontamentos.length} apontamentos?\n\nIsto SUBSTITUI os dados de todos (cadastro, apontamentos, blocos, planos e extrato do cronograma).`)) return;
-    S = d; S.itensGrupo ||= {}; S.blocos ||= {}; S.ensaios ||= {}; S.seedVersao = SEED_VERSAO;
+    // o que o arquivo não traz (backup antigo) continua como está no banco, em vez de ser apagado
+    const PARTES = {estacas: "cadastro", apontamentos: "apontamentos", blocos: "blocos", armacao: "armação", interferencias: "interferências", ensaios: "ensaios",
+      itensGrupo: "provas de carga", equipamentos: "equipamentos", plano: "plano de ação", planoAtaque: "plano de ataque", cronoExtrato: "extrato do cronograma"};
+    const tem = [], falta = []; for (const [k, nome] of Object.entries(PARTES)) (d[k] === undefined ? falta : tem).push(nome);
+    if (!confirm(`Gravar no Firebase o backup com ${d.estacas.length} estacas e ${d.apontamentos.length} apontamentos?\n\nIsto SUBSTITUI, para todos: ${tem.join(", ")}.${falta.length ? `\nNão estão no arquivo e ficam como estão: ${falta.join(", ")}.` : ""}\n\nAntes de gravar, um backup dos dados atuais é baixado.`)) return;
+    baixarBackup("_antes_de_restaurar");
+    S = {...S, ...d}; S.itensGrupo ||= {}; S.blocos ||= {}; S.ensaios ||= {}; S.seedVersao = SEED_VERSAO;
     toast("Gravando no Firebase…");
     await salvar();
     window.FB?.E.registrar({tipo: "restaurar backup", quantidade: d.apontamentos.length, arquivos: [f.name]}).catch(()=>{});
@@ -2265,8 +2273,8 @@ function renderSim(soPlanta){
     let o = estrutura;
     for (const e of lista){
       const p = P.get(e.id), k = tipoChave(e), n = ordem.get(e.id), w = SIM.J.get(e.id)[fn];
-      const quando = w ? ` · ${fmtData(w.ini)}${w.fim && w.fim!==w.ini ? " a "+fmtData(w.fim) : ""}${w.sem ? " (semana "+w.sem+")" : ""}` : " · sem data nesta sequência";
-      const extra = w?.proj ? " · projetada pela produtividade do plano" : w?.balsa ? ` · balsa ${w.balsa}` : "";
+      const quando = w ? ` · ${fmtData(w.ini)}${w.fim && w.fim!==w.ini ? " a "+fmtData(w.fim) : ""}${w.sem ? " (semana "+esc(w.sem)+")" : ""}` : " · sem data nesta sequência";
+      const extra = w?.proj ? " · projetada pela produtividade do plano" : w?.balsa ? ` · balsa ${esc(w.balsa)}` : "";
       o += `<g class="sp fut" data-id="${esc(e.id)}"${w?.proj ? ' data-proj="1"' : ""}><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)}${n ? ` · ${n}ª da sequência` : ""}${quando}${extra}</title>`
         + `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.18:0.3}"/>`
         + (numerar && n ? `<text x="${f(p.x)}" y="${f(p.y - raio[k] - 0.45)}" font-size="${k==="RAIZ"?1.05:1.45}" text-anchor="middle">${n}</text>` : "")

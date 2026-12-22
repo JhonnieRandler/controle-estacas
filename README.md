@@ -51,6 +51,7 @@ firebase/
   conta.js            login Google e lista de acessos   ┘
   estacas.js          dados deste controle: leitura ao vivo e gravação só do que mudou
   firestore.rules     regras do Firestore (cópia igual à do Controle de Dragagem)
+ferramentas/testar_gravacao.mjs   teste da gravação e da escuta: node ferramentas/testar_gravacao.mjs
 ```
 
 ## Dados no Firestore

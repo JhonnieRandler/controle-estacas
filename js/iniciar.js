@@ -57,8 +57,8 @@ async function iniciar() {
 
   aviso("Carregando dados…");
   const E = await import("../firebase/estacas.js");
-  let aoMudar = null;
-  const dados = await E.vigiar({ cronograma: verCron, interno: fiscal ? "fiscal" : !!ses.papel }, (parte, d) => aoMudar?.(parte, d));
+  let aoMudar = null; const perdidas = new Map();      // o que mudar enquanto o app carrega é aplicado depois
+  const dados = await E.vigiar({ cronograma: verCron, interno: fiscal ? "fiscal" : !!ses.papel }, (parte, d) => (aoMudar ? aoMudar(parte, d) : perdidas.set(parte, d)));
   window.FB_DADOS = dados;
   window.FB = { E, edicao, verCron };
   if (edicao || campo) window.FB_SYNC = E.criarSync(dados.estado, { nivel: edicao ? "admin" : "campo", autor: { email: ses.email, nome: ses.nome || ses.nomeGoogle || null } });
@@ -71,7 +71,7 @@ async function iniciar() {
 
   // alguém gravou no banco: atualiza a tela sem recarregar
   aoMudar = (parte, d) => {
-    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], interno: ["apontamentos", "interferencias"], campo: ["blocos", "itensGrupo", "interferencias", "equipamentos", "armacao", "campoEm"],
+    const mapa = { cadastro: ["estacas"], apontamentos: ["apontamentos"], interno: ["apontamentos", "interferencias"], campo: ["blocos", "itensGrupo", "interferencias", "equipamentos", "armacao", "ensaios", "campoEm"],
       planos: ["plano", "planoAtaque"], cronograma: ["cronoExtrato"] }[parte];
     if (!mapa) return;                     // resumo do controle: só muda com o cronograma (recarregar)
     const novo = {};
@@ -80,6 +80,7 @@ async function iniciar() {
     window.FB_SYNC?.receber(novo);
     window.aoAtualizarDados?.(novo);
   };
+  perdidas.forEach((d, parte) => aoMudar(parte, d));
 
   const conta = await import(comV("./conta.js"));
   conta.montar(ses, { comV });
