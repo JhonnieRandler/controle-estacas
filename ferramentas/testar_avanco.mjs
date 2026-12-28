@@ -20,4 +20,11 @@ igual(estado(true, true, true), 1);          // com a prova de carga: o grupo in
 // atividades iguais no P6 dão previsto igual ao realizado
 G.arrasamento.c = 0.5; igual(previstoPond(S.estacas, "", "bl"), estado(true, false, false));
 G.arrasamento.c = 1; G.extras[0].c = 1; igual(previstoPond(S.estacas, "", "bl"), estado(true, true, true));
+
+// produtividade: quem não informou horário não entra na divisão
+const { produtividade } = new Function(`${corta("function produtividade(", "/* ===================== PLANTA")}; return { produtividade };`)();
+const p = produtividade([{ id: 1, estacaId: "a", concluida: true }, { id: 2, estacaId: "b", concluida: true }],
+  { 1: { metros: 11.7, horas: 10 }, 2: { metros: 12, horas: null } });
+igual(p.mh, 1.17); igual(p.metros, 23.7); igual(p.hEstaca, 10); assert.equal(p.nHora, 1);
+assert.equal(produtividade([{ id: 2, estacaId: "b" }], { 2: { metros: 12, horas: null } }).mh, null);
 console.log("ok");

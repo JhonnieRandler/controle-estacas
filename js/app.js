@@ -583,22 +583,30 @@ function renderPainel(){
     if (!lista.some(e=>e.tipo===tipo)) continue;
     const aps = apsF.filter(a=>a.etapa===et.id && !C.res[a.id]?.invalido);
     if(!aps.length) { linhas.push({tipo, et, n:0}); continue; }
-    const r = aps.map(a=>C.res[a.id]);
-    const horas = r.reduce((s,x)=>s+(x.horas||0),0);
-    const metros = r.reduce((s,x)=>s+(x.metros>0?x.metros:0),0);
-    const vol = aps.reduce((s,a)=>s+(a.volume||0),0);
     const concl = new Set(aps.filter(a=>a.concluida).map(a=>a.estacaId)).size;
     const diasEt = new Set(aps.map(a=>a.data)).size;
-    linhas.push({tipo, et, n:aps.length, horas, metros, vol, concl, diasEt});
+    linhas.push({tipo, et, n:aps.length, concl, diasEt, ...produtividade(aps, C.res)});
   }
-  $("#produt").innerHTML = `<table><thead><tr><th>Tipo</th><th>Etapa</th><th class="num">Apont.</th><th class="num">Estacas concl.</th><th class="num">Horas</th><th class="num">Metros</th><th class="num">m/h</th><th class="num">Volume (m³)</th><th class="num">m³/h</th><th class="num">h/estaca</th><th class="num">Estacas/dia</th></tr></thead><tbody>${
-    linhas.map(l=>`<tr><td>${l.tipo==="RAIZ"?"Raiz":"Metálica"}</td><td>${l.et.nome}</td><td class="num">${l.n}</td>${
-      l.n ? `<td class="num">${l.concl}</td><td class="num">${fmt(l.horas,1)}</td><td class="num">${l.et.medida==="cota"?fmt(l.metros,1):"–"}</td><td class="num">${l.et.medida==="cota"&&l.horas?fmt(l.metros/l.horas,2):"–"}</td><td class="num">${l.et.medida==="volume"?fmt(l.vol,2):"–"}</td><td class="num">${l.et.medida==="volume"&&l.horas?fmt(l.vol/l.horas,2):"–"}</td><td class="num">${l.concl?fmt(l.horas/l.concl,1):"–"}</td><td class="num">${l.diasEt?fmt(l.concl/l.diasEt,2):"–"}</td>`
+  $("#produt").innerHTML = `<table><thead><tr><th>Tipo</th><th>Etapa</th><th class="num">Apont.</th><th class="num">Estacas concl.</th><th class="num" title="Só dos apontamentos com horário">Horas</th><th class="num">Metros</th><th class="num" title="Só dos apontamentos com horário">m/h</th><th class="num">Volume (m³)</th><th class="num" title="Só dos apontamentos com horário">m³/h</th><th class="num" title="Só das estacas com horário em todos os apontamentos da etapa">h/estaca</th><th class="num">Estacas/dia</th></tr></thead><tbody>${
+    linhas.map(l=>`<tr><td>${l.tipo==="RAIZ"?"Raiz":"Metálica"}</td><td>${l.et.nome}</td><td class="num">${l.n}${l.n && l.nHora < l.n ? `<br><span class="muted">${l.nHora} com horário</span>` : ""}</td>${
+      l.n ? `<td class="num">${l.concl}</td><td class="num">${fmt(l.horas,1)}</td><td class="num">${l.et.medida==="cota"?fmt(l.metros,1):"–"}</td><td class="num">${l.et.medida==="cota"&&l.mh!=null?fmt(l.mh,2):"–"}</td><td class="num">${l.et.medida==="volume"?fmt(l.vol,2):"–"}</td><td class="num">${l.et.medida==="volume"&&l.m3h!=null?fmt(l.m3h,2):"–"}</td><td class="num">${l.hEstaca!=null?fmt(l.hEstaca,1):"–"}</td><td class="num">${l.diasEt?fmt(l.concl/l.diasEt,2):"–"}</td>`
       : `<td colspan="8" class="muted">sem apontamentos</td>`}</tr>`).join("")
   }</tbody></table>`;
 
   renderMapa(ids, {area, disc, seg, tot, ok, run, intf});
   renderArmResumo(ids);
+}
+
+/* Produtividade de uma etapa. Nas divisões por hora só entra o que tem horário: sem isso, os metros de quem não
+   informou o horário inflam o m/h. h/estaca: só estacas concluídas com horário em todos os apontamentos da etapa. */
+function produtividade(aps, res){
+  const soma = (l, f) => l.reduce((s, x) => s + (f(x) || 0), 0), com = aps.filter(a=>res[a.id].horas > 0);
+  const m = a => Math.max(0, res[a.id].metros || 0), v = a => a.volume, h = a => res[a.id].horas;
+  const semHora = new Set(aps.filter(a=>!(h(a) > 0)).map(a=>a.estacaId));
+  const inteiras = new Set(aps.filter(a=>a.concluida && !semHora.has(a.estacaId)).map(a=>a.estacaId));
+  const horas = soma(com, h);
+  return {nHora: com.length, horas, metros: soma(aps, m), vol: soma(aps, v), mh: horas ? soma(com, m)/horas : null, m3h: horas ? soma(com, v)/horas : null,
+    hEstaca: inteiras.size ? soma(com.filter(a=>inteiras.has(a.estacaId)), h)/inteiras.size : null};
 }
 
 /* ===================== PLANTA (estilo folha de projeto) ===================== */
@@ -1191,6 +1199,7 @@ function linhaApont(a, comEstaca){
     <td style="white-space:normal;min-width:140px">${esc(a.obs||"")}</td>
     <td>${podeEt(a.etapa) ? `<button class="btn sec sm" data-edit="${esc(a.id)}">Editar</button> <button class="btn danger sm" data-del="${esc(a.id)}">Excluir</button>` : ""}</td></tr>`;
 }
+const MAX_LINHAS = 300;                       // a tabela inteira trava a busca quando há milhares de apontamentos
 const cabApont = comEstaca => `<thead><tr><th>Data</th>${comEstaca?"<th>Estaca</th>":""}<th>Etapa</th><th>Horário</th><th class="num">Horas</th><th class="num">Cota ini.</th><th class="num">Cota fim</th><th class="num">Metros</th><th class="num">m/h</th><th class="num">Vol. m³</th><th>Equipamento</th><th>Equipe</th><th>Concl.</th><th>Obs.</th><th></th></tr></thead>`;
 
 function renderLanc(){
@@ -1199,8 +1208,8 @@ function renderLanc(){
     const e = estacaPorId(a.estacaId);
     return (!de || a.data>=de) && (!ate || a.data<=ate) && (!q || [e?.estaca, e?.segmento, nomeEquip(a), a.equipe, a.obs, nomeEtapa(a.etapa)].join(" ").toLowerCase().includes(q));
   }).sort((x,y)=>(y.data+(y.hi||"")).localeCompare(x.data+(x.hi||"")));
-  $("#l-count").textContent = `${lista.length} apontamentos`;
-  $("#t-lanc").innerHTML = cabApont(true) + `<tbody>${lista.map(a=>linhaApont(a,true)).join("") || '<tr><td colspan="15" class="muted">Nenhum apontamento. Toque numa estaca da planta ou da aba Estacas para lançar.</td></tr>'}</tbody>`;
+  $("#l-count").textContent = `${lista.length} apontamentos` + (lista.length > MAX_LINHAS ? ` · mostrando os ${MAX_LINHAS} mais recentes; use a busca ou as datas para ver os outros` : "");
+  $("#t-lanc").innerHTML = cabApont(true) + `<tbody>${lista.slice(0, MAX_LINHAS).map(a=>linhaApont(a,true)).join("") || '<tr><td colspan="15" class="muted">Nenhum apontamento. Toque numa estaca da planta ou da aba Estacas para lançar.</td></tr>'}</tbody>`;
 }
 ["#l-de","#l-ate","#l-busca"].forEach(s=>$(s).addEventListener("input", renderLanc));
 document.addEventListener("click", ev=>{
@@ -2021,7 +2030,7 @@ function tabelas(){
   for (let t = new Date(ini); t <= fim; t = new Date(t.getFullYear(), t.getMonth(), t.getDate()+1, 12)) {
     const tmp = new Date(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate())); const dn = tmp.getUTCDay()||7; tmp.setUTCDate(tmp.getUTCDate()+4-dn);
     const sem = Math.ceil(((tmp - Date.UTC(tmp.getUTCFullYear(),0,1))/864e5+1)/7);
-    dCalendario.push({Data: new Date(t), Ano: t.getFullYear(), Mes: t.getMonth()+1, MesNome: meses[t.getMonth()]+"/"+String(t.getFullYear()).slice(2), SemanaISO: sem, DiaSemana: dsem[t.getDay()]});
+    dCalendario.push({Data: new Date(t), Ano: t.getFullYear(), Mes: t.getMonth()+1, MesNome: meses[t.getMonth()]+"/"+String(t.getFullYear()).slice(2), SemanaISO: sem, AnoSemanaISO: tmp.getUTCFullYear(), DiaSemana: dsem[t.getDay()]});
   }
   return {dEstacas, fApontamentos, dEtapas, dCalendario, dCronograma, fItensGrupo, fBlocosRaiz, fCurvas};
 }

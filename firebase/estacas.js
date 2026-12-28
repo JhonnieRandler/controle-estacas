@@ -4,7 +4,9 @@
                                           em JSON), resumo_ref (data de referência do extrato), atualizado_em
    controles/estacas/cadastro/{seg}       { estacas: [ … ] }          cadastro das estacas do segmento   (público)
    controles/estacas/apontamentos/{seg}   { itens: { id: {…} } }      apontamentos do segmento, sem obs e equipe (público)
-   controles/estacas/interno/apontamentos { itens: { id: { obs, equipe } } }   texto interno dos apontamentos (perfis com login)
+   controles/estacas/interno/apontamentos-{seg} { itens: { id: { obs, equipe } } }   texto interno dos apontamentos (perfis com
+                                          login), um por segmento para não chegar a 1 MB; "apontamentos" (sem segmento) é o
+                                          documento antigo: ainda é lido, e o texto muda de lugar quando é editado
    controles/estacas/interno/interferencias { obs: { id da interferência: texto } }                       (perfis com login)
    controles/estacas/campo/blocos         { blocos: { "seg|B1": { ARR, FORMA, ARMCONC } } }             (público)
    controles/estacas/campo/ensaios        { ensaios: { "PDA05": { data } } }  provas de carga da campanha (público)
@@ -92,7 +94,7 @@ export function vigiar({ cronograma, interno }, aoMudar) {
 function montar(p, cronograma) {
   const campo = p.campo || {}, planos = p.planos || {}, cron = p.cronograma || {};
   // junta o texto interno (quem não tem login não recebe; antes da migração ele ainda vem no documento público)
-  const privAp = p.interno?.apontamentos?.itens || {}, privInt = p.interno?.interferencias?.obs || {};
+  const privAp = Object.assign({}, p.interno?.apontamentos?.itens, ...Object.entries(p.interno || {}).filter(([k]) => k.startsWith("apontamentos-")).map(([, d]) => d.itens)), privInt = p.interno?.interferencias?.obs || {};
   const apont = deApontamentos(p.apontamentos || []).map((a) => (privAp[a.id] ? { ...a, ...privAp[a.id] } : a));
   const interf = clone(campo.interferencias?.interferencias) || {};
   for (const l of Object.values(interf)) for (const i of l || []) if (privInt[i.id]) i.obs = privInt[i.id];
@@ -166,7 +168,12 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
     // apontamentos: a parte pública no documento do segmento (itens.<id>) e obs/equipe em interno/apontamentos
     const mapa = (l) => new Map((l || []).map((a) => [a.id, a]));
     const na = mapa(S.apontamentos), va = mapa(base.apontamentos);
-    const refInt = refDoc(ID, "interno", "apontamentos");
+    const refAntigo = refDoc(ID, "interno", "apontamentos");
+    const gravaPriv = (a, novo, velho) => {
+      const ref = refDoc(ID, "interno", "apontamentos-" + segDe(a.estacaId)); toca(ref);
+      ops.push((b) => b.update(ref, campo(ref, "itens", a.id), novo ? clone(novo) : deleteField()));
+      if (velho) { toca(refAntigo); ops.push((b) => b.update(refAntigo, campo(refAntigo, "itens", a.id), deleteField())); }
+    };
     for (const [id, a] of na) {
       const v = va.get(id);
       if (est(a) !== est(v)) log("apontamento", v ? "alterar" : "criar", a.estacaId, id, v, a);
@@ -174,13 +181,13 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
         const ref = refDoc(ID, "apontamentos", segDe(a.estacaId)); toca(ref);
         ops.push((b) => b.update(ref, campo(ref, "itens", id), clone(semPriv(a))));
       }
-      if (est(soPriv(a)) !== est(soPriv(v))) { toca(refInt); ops.push((b) => b.update(refInt, campo(refInt, "itens", id), soPriv(a) ? clone(soPriv(a)) : deleteField())); }
+      if (est(soPriv(a)) !== est(soPriv(v))) gravaPriv(a, soPriv(a), soPriv(v));
     }
     for (const [id, a] of va) if (!na.has(id)) {
       log("apontamento", "excluir", a.estacaId, id, a, null);
       const ref = refDoc(ID, "apontamentos", segDe(a.estacaId)); toca(ref);
       ops.push((b) => b.update(ref, campo(ref, "itens", id), deleteField()));
-      if (soPriv(a)) { toca(refInt); ops.push((b) => b.update(refInt, campo(refInt, "itens", id), deleteField())); }
+      if (soPriv(a)) gravaPriv(a, null, true);
     }
 
     porChave("blocos", "blocos", S.blocos, base.blocos);
@@ -242,20 +249,6 @@ export function criarSync(estadoInicial, { nivel = "admin", autor = {} } = {}) {
   }
 
   return {
-    /** Uma vez, pelo administrador: tira obs e equipe dos documentos públicos e grava em interno. */
-    async migrarInterno(S) {
-      const ops = [];
-      for (const a of S.apontamentos || []) {
-        const ref = refDoc(ID, "apontamentos", segDe(a.estacaId));
-        ops.push((b) => b.update(ref, new FieldPath("itens", a.id), clone(semPriv(a))));
-        if (soPriv(a)) ops.push((b) => b.set(refDoc(ID, "interno", "apontamentos"), { itens: { [a.id]: soPriv(a) } }, { merge: true }));
-      }
-      ops.push((b) => b.set(refDoc(ID, "campo", "interferencias"), { interferencias: intSemObs(S.interferencias || {}) }, { merge: true }));
-      const o = intObs(S.interferencias);
-      if (Object.keys(o).length) ops.push((b) => b.set(refDoc(ID, "interno", "interferencias"), { obs: o }, { merge: true }));
-      for (let i = 0; i < ops.length; i += 450) { const b = writeBatch(db); ops.slice(i, i + 450).forEach((f) => f(b)); await b.commit(); }
-      return ops.length;
-    },
     /** Grava as diferenças em relação ao último estado gravado ou recebido. */
     salvar(S) { return acompanhar(gravar(S)); },
     /** Alguém mudou o banco: atualiza a referência para não desfazer a mudança na próxima gravação. */

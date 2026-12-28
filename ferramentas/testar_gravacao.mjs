@@ -25,7 +25,7 @@ globalThis.location = { pathname: "/" };
 const alvo = new EventTarget();
 globalThis.addEventListener = alvo.addEventListener.bind(alvo); globalThis.dispatchEvent = alvo.dispatchEvent.bind(alvo);
 
-const { criarSync } = await import("../firebase/estacas.js");
+const { criarSync, vigiar } = await import("../firebase/estacas.js");
 const { ouvir } = await import("../../controles/firebase/controles.js");
 
 // 1. segundo lançamento feito enquanto o primeiro ainda não foi confirmado: sai na hora e não se perde
@@ -46,6 +46,22 @@ fs.commits.at(-1).falha(new Error("recusado")); await assert.rejects(p3, /recusa
 sync.receber({ apontamentos: [ap("a"), ap("b")] });
 const p4 = sync.salvar({ ...vazio, apontamentos: [ap("a"), ap("b"), ap("c")] });
 assert.deepEqual(grava(fs.commits.at(-1)), ["itens.c"]); fs.commits.at(-1).ok(); await p4;
+
+// texto interno: grava no documento do segmento e, ao mudar um antigo, tira do documento único
+const comObs = (o) => ({ ...vazio, apontamentos: [{ ...ap("a"), obs: o }] }), s2 = criarSync(vazio, { nivel: "campo" });
+const interno = () => fs.commits.at(-1).ops.filter((o) => o[0] === "update" && o[1].includes("/interno/")).map((o) => [o[1].split("/").at(-1), o[2], !!o[3]]);
+for (const [o, esperado] of [["x", [["apontamentos-02", "itens.a", true]]], ["y", [["apontamentos-02", "itens.a", true], ["apontamentos", "itens.a", false]]]]) {
+  const pr = s2.salvar(comObs(o)); assert.deepEqual(interno(), esperado); fs.commits.at(-1).ok(); await pr;
+}
+
+// a leitura junta o documento antigo com os dos segmentos (o do segmento vale)
+{ const n = fs.ouvintes.length, lido = vigiar({ interno: true });
+  const doc_ = (id, d) => ({ id, exists: () => true, data: () => d, metadata: {} }), col_ = (...docs) => ({ metadata: {}, docs, empty: !docs.length });
+  const [controle, cadastro, apont, campo, interno_] = fs.ouvintes.slice(n).map((o) => o.cb);
+  controle(doc_("estacas", {})); cadastro(col_()); campo(col_());
+  apont(col_(doc_("02", { itens: { a: ap("a"), b: ap("b") } })));
+  interno_(col_(doc_("apontamentos", { itens: { a: { obs: "velha" }, b: { obs: "antiga" } } }), doc_("apontamentos-02", { itens: { a: { obs: "nova" } } })));
+  assert.deepEqual((await lido).estado.apontamentos.map((x) => x.obs), ["nova", "antiga"]); }
 
 // 3. sem conexão, "vazio" do cache não é repassado; a resposta do servidor é
 let recebidos = 0, avisos = 0; addEventListener("sem-conexao", () => avisos++);
