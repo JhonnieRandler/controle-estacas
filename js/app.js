@@ -335,6 +335,15 @@ function interferenciasDe(id, aps){
   }).sort((a, b)=>a.data.localeCompare(b.data));
 }
 const COR_INTERF = "#d93025";
+/** Apontamentos de UMA estaca na ordem em que aconteceram. Sem horário, entra depois dos da mesma etapa lançados antes
+    dele no dia; a conclusão sem horário fecha o dia da etapa (senão anularia o trabalho da manhã). */
+function emOrdem(aps){
+  const chave = a => {
+    const antes = a.hi ? [] : aps.filter(x=>x.hi && x.etapa===a.etapa && x.data===a.data && (a.concluida || (x.criadoEm||"") < (a.criadoEm||"")));
+    return [a.data, a.hi || antes.map(x=>x.hi).sort().pop() || "", a.hi ? 0 : a.concluida ? 2 : 1, a.criadoEm||""].join("|");
+  };
+  return aps.map(a=>[chave(a), a]).sort((x, y)=>x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0).map(x=>x[1]);
+}
 function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e atraso do plano)
   IDX = new Map(S.estacas.map(e=>[e.id,e]));
   processarPlano();
@@ -342,7 +351,7 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
   S.apontamentos.forEach(a => (porEstaca[a.estacaId] ||= []).push(a));
   const res = {}, statusEst = {};
   for (const e of S.estacas){
-    const aps = (porEstaca[e.id]||[]).slice().sort((x,y)=>(x.data+(x.hi||"")).localeCompare(y.data+(y.hi||"")));
+    const aps = emOrdem(porEstaca[e.id]||[]);
     const ets = etapasDe(e);
     const ultimaCota = {}, jaConcluida = {};
     for (const a of aps){
@@ -374,7 +383,7 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
     const ints = interferenciasDe(e.id, aps), intAtiva = dataExec ? null : ints.find(i=>!i.fim) || null;
     const status = dataExec ? "Concretada" : intAtiva ? "Interferência" : aps.length ? "Em execução" : "Não iniciada";
     const datas = aps.map(a=>a.data).filter(Boolean).sort();
-    const finalDe = id => { const l = aps.filter(a=>a.etapa===id && a.cota!=null); return l.length ? l[l.length-1].cota : null; };
+    const finalDe = id => { const l = aps.filter(a=>a.etapa===id && a.cota!=null && !res[a.id]?.invalido); return l.length ? l[l.length-1].cota : null; };
     const camisaId = ets[0].id, pinoId = ets.find(t=>t.alvo==="cota_pe_pino_m").id;
     const vol = aps.filter(a=>a.volume!=null && !res[a.id]?.invalido).reduce((s,a)=>s+a.volume,0);
     const etC = etapaCronograma(e.tipo);   // raiz: não há (o arrasamento é do bloco)
@@ -1093,7 +1102,7 @@ function renderEstacas(){
   const pill = s => `<span class="pill ${s==="Concretada"?"ok":s==="Em execução"?"run":s==="Interferência"?"bad":"todo"}">${s}</span>`;
   // volume real por estaca: soma dos apontamentos de injeção/concretagem
   const volReal = new Map();
-  for (const a of S.apontamentos) if (ET_CONC.has(a.etapa) && a.volume) volReal.set(a.estacaId, (volReal.get(a.estacaId) || 0) + a.volume);
+  for (const a of S.apontamentos) if (ET_CONC.has(a.etapa) && a.volume && !C.res[a.id]?.invalido) volReal.set(a.estacaId, (volReal.get(a.estacaId) || 0) + a.volume);
   const vol = e => { const r = volReal.get(e.id); if (!r) return `${fmt(e.vol_total)} / –`;
     const d = e.vol_total ? r / e.vol_total - 1 : 0;
     return `${fmt(e.vol_total)} / <b>${fmt(r)}</b>${e.vol_total ? ` <span class="${Math.abs(d) > .1 ? (d > 0 ? "neg" : "pos") : "muted"}">${d > 0 ? "+" : ""}${fmt(d*100, 0)}%</span>` : ""}`; };
@@ -1361,7 +1370,7 @@ function abrirFicha(id, editar, lancar){
   C = calcular();
   const e = estacaPorId(id); if(!e) return;
   const s = C.statusEst[id];
-  const aps = S.apontamentos.filter(a=>a.estacaId===id).sort((x,y)=>(x.data+(x.hi||"")).localeCompare(y.data+(y.hi||"")));
+  const aps = emOrdem(S.apontamentos.filter(a=>a.estacaId===id));
   const ets = etapasDe(e);
   // etapas já concluídas (por outro apontamento que não o que está sendo editado) ficam bloqueadas
   const conclPor = {};
@@ -1652,7 +1661,7 @@ const VX = {
     C = calcular();
     const e = estacaPorId(id); if (!e) return;
     const s = C.statusEst[id];
-    const aps = S.apontamentos.filter(a=>a.estacaId===id).sort((x,y)=>(x.data+(x.hi||"")).localeCompare(y.data+(y.hi||"")));
+    const aps = emOrdem(S.apontamentos.filter(a=>a.estacaId===id));
     const pecas = this.pecasDe(e, s, aps);
     const SIT = {ok:"Concluída", run:"Em andamento", bad:"Parada (interferência)", todo:"Não iniciada"};
     const b = e.tipo==="RAIZ" && s.bloco ? C.blocos[s.bloco] : null;

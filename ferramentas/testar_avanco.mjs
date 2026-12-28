@@ -27,4 +27,12 @@ const p = produtividade([{ id: 1, estacaId: "a", concluida: true }, { id: 2, est
   { 1: { metros: 11.7, horas: 10 }, 2: { metros: 12, horas: null } });
 igual(p.mh, 1.17); igual(p.metros, 23.7); igual(p.hEstaca, 10); assert.equal(p.nHora, 1);
 assert.equal(produtividade([{ id: 2, estacaId: "b" }], { 2: { metros: 12, horas: null } }).mh, null);
+// conclusão lançada sem horário fecha o dia da etapa: o trabalho da manhã continua valendo
+const { emOrdem } = new Function(`${corta("function emOrdem(", "function calcular(")}; return { emOrdem };`)();
+const ap = (id, etapa, hi, criadoEm, concluida, data = "2026-12-20") => ({ id, etapa, hi, criadoEm, concluida, data }), ordem = (...l) => emOrdem(l).map((a) => a.id).join("");
+assert.equal(ordem(ap("t", "M1", "", "2", true), ap("m", "M1", "08:00", "1")), "mt");
+assert.equal(ordem(ap("t", "M1", "", "1", true), ap("m", "M1", "08:00", "2")), "mt");                       // manhã lançada depois
+assert.equal(ordem(ap("p", "M3", "14:00", "3"), ap("t", "M1", "", "2", true), ap("m", "M1", "08:00", "1")), "mtp");   // a etapa seguinte continua depois
+assert.equal(ordem(ap("b", "M1", "", "2"), ap("a", "M1", "08:00", "1"), ap("c", "M1", "13:00", "3")), "abc");
+assert.equal(ordem(ap("b", "M1", "", "1", true), ap("a", "M1", "23:00", "2", false, "2026-12-19")), "ab");
 console.log("ok");
