@@ -35,4 +35,15 @@ assert.equal(ordem(ap("t", "M1", "", "1", true), ap("m", "M1", "08:00", "2")), "
 assert.equal(ordem(ap("p", "M3", "14:00", "3"), ap("t", "M1", "", "2", true), ap("m", "M1", "08:00", "1")), "mtp");   // a etapa seguinte continua depois
 assert.equal(ordem(ap("b", "M1", "", "2"), ap("a", "M1", "08:00", "1"), ap("c", "M1", "13:00", "3")), "abc");
 assert.equal(ordem(ap("b", "M1", "", "1", true), ap("a", "M1", "23:00", "2", false, "2026-12-19")), "ab");
+// projeção do plano de ataque: só as metálicas fora do plano ainda não concretadas, e nunca antes de hoje
+const projetar = (hj) => new Function(`${corta("const diaUtil =", "// Cronograma: estacas")}${corta("function janelasPlanoAtaque(", "// Janelas de execução por estaca")}
+  const dia = (d, n) => new Date(Date.parse(d) + n * 864e5).toISOString().slice(0, 10), somaDias = dia, difDias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const segundaDe = (d) => dia(d, -((new Date(d).getUTCDay() + 6) % 7)), hoje = () => "${hj}", janelaSemana = () => ["2026-11-02", "2026-11-07"];
+  const produtividadePlano = () => ({ porN: {}, ultima: 1, ultimaN: 1, taxa: () => 6 }), ordNome = (a, b) => a.id < b.id ? -1 : 1, ordSeg = () => 0;
+  const S = { planoAtaque: { inicio: "2026-11-02", itens: [{ id: "A", semana: "1" }] }, estacas: ["A", "B", "C"].map((id) => ({ id, tipo: "METALICA" })) };
+  const C = { statusEst: { B: { dataExec: "2026-11-10" } } };
+  return janelasPlanoAtaque(new Map());`)();
+assert.deepEqual([...projetar("2026-12-28").keys()], ["A", "C"]);
+assert.deepEqual([projetar("2026-12-28").get("C").ini, projetar("2026-12-28").get("C").sem], ["2027-01-04", "10"]);
+assert.deepEqual([projetar("2026-11-05").get("C").ini, projetar("2026-11-05").get("C").sem], ["2026-11-09", "2"]);
 console.log("ok");

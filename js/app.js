@@ -65,7 +65,8 @@ const NOME_ATIV_RAIZ = {EXEC:"Perfuração, armadura e injeção das estacas", C
   ARR:"Arrasamento e ensaios", FORMA:"Aplicação da forma do bloco", ARMCONC:"Armadura e concretagem do bloco", CURA_BLOCO:"Cura do concreto do bloco"};
 // Diâmetro do pino/trecho no folhelho (mm) por diâmetro da camisa — usado no 3D
 const DIAM_PINO = {410:350, 1016:900, 1219:1100};
-const STORE_KEY = "avanco_estacas_v1";
+// o teclado decimal do iPhone não tem o sinal de menos
+const TECLADO_COTA = /iP(hone|ad|od)/.test(navigator.userAgent) ? "text" : "decimal";
 const SEED_VERSAO = 4;
 // Plano de ação (sequência de execução das estacas raiz por equipamento). Substituível pela aba Dados.
 const PLANO_SEED = null;           // planos ficam no Firebase (restritos a quem vê o cronograma)
@@ -434,6 +435,8 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
 let abaAtual = "painel";
 // Planejamento = Programação semanal + Simulação (alternância no topo das duas seções)
 function irAba(nome){
+  if (nome!=="painel" && MAPA.timer) pararFilme();
+  if (nome!=="sim" && SIM.timer) pararSim();
   abaAtual = nome;
   const grupo = ["semana","sim"].includes(nome) ? "plan" : null;
   document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on", x.dataset.tab===nome || (!!grupo && x.dataset.grupo===grupo)));
@@ -633,13 +636,6 @@ function anguloCais(){
     const lx = l.reduce((s,e)=>s+e.coord_E,0)/l.length, ly = l.reduce((s,e)=>s+e.coord_S,0)/l.length;
     l.forEach(e=>{ const dx=e.coord_E-lx, dy=e.coord_S-ly; sxx+=dx*dx; syy+=dy*dy; sxy+=dx*dy; }); }
   return {th: 0.5*Math.atan2(2*sxy, sxx-syy), mx, my};
-}
-// Ajuste linear simples y = a + b·x
-function ajuste(pts){
-  const n = pts.length, sx = pts.reduce((s,p)=>s+p[0],0), sy = pts.reduce((s,p)=>s+p[1],0);
-  const sxx = pts.reduce((s,p)=>s+p[0]*p[0],0), sxy = pts.reduce((s,p)=>s+p[0]*p[1],0);
-  const d = n*sxx - sx*sx; const b = Math.abs(d) < 1e-9 ? 0 : (n*sxy - sx*sy)/d;
-  return {a: (sy - b*sx)/n, b};
 }
 const MAPA = {vb:null, base:null, baseKey:"", rot:0, geos:new Map()};
 try { MAPA.rot = ((+localStorage.getItem("avanco_estacas_rot") || 0) % 360 + 360) % 360; } catch(e){}
@@ -974,63 +970,9 @@ function enquadrarPlanta(forcar){
   svg.setAttribute("viewBox", `${MAPA.vb.x} ${MAPA.vb.y} ${MAPA.vb.w} ${MAPA.vb.h}`);
 }
 window.addEventListener("resize", ()=>{ if (abaAtual==="painel") enquadrarPlanta(false); });
-// Zoom e arrasto das plantas (painel e simulação): roda do mouse, arrastar com um dedo/mouse e pinça com dois dedos.
-// est: {get(): viewBox atual, set(vb), base(): viewBox enquadrado, aplica(), alvo: seletor da estaca clicável}
-function ligarGestos(svg, est){
-  const ponto = (cx, cy, v) => { const r = svg.getBoundingClientRect(), k = Math.max(v.w/r.width, v.h/r.height);
-    const ox = (r.width - v.w/k)/2, oy = (r.height - v.h/k)/2;
-    return {x: v.x + (cx - r.left - ox)*k, y: v.y + (cy - r.top - oy)*k, k, ox, oy, r}; };
-  const limita = w => { const b = est.base(); return Math.min(b.w*1.2, Math.max(b.w/40, w)); };
-  svg.addEventListener("wheel", ev=>{
-    ev.preventDefault();
-    const v = est.get(), p = ponto(ev.clientX, ev.clientY, v), w = limita(v.w*(ev.deltaY < 0 ? 0.8 : 1.25)), h = w*(v.h/v.w);
-    est.set({x: p.x - (p.x - v.x)*(w/v.w), y: p.y - (p.y - v.y)*(h/v.h), w, h}); est.aplica();
-  }, {passive:false});
-  const dedos = new Map();
-  let arr = null, pin = null;
-  const meio = () => { const [a, b] = [...dedos.values()]; return {x: (a.x + b.x)/2, y: (a.y + b.y)/2, d: Math.hypot(a.x - b.x, a.y - b.y) || 1}; };
-  svg.addEventListener("pointerdown", ev=>{
-    if (ev.pointerType==="mouse" && ev.button !== 0) return;
-    ev.preventDefault(); window.getSelection()?.removeAllRanges();
-    dedos.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
-    if (dedos.size===1){ arr = {x: ev.clientX, y: ev.clientY, vb: {...est.get()}, k: ponto(ev.clientX, ev.clientY, est.get()).k, moveu: false}; return; }
-    // segundo dedo: começa a pinça (o arrasto de um dedo para)
-    arr = null;
-    const m = meio(), v = est.get();
-    pin = {d0: m.d, v0: {...v}, p: ponto(m.x, m.y, v)};
-    for (const id of dedos.keys()) try { svg.setPointerCapture(id); } catch(e){}
-    svg.classList.add("arrastando");
-  });
-  svg.addEventListener("selectstart", ev=>ev.preventDefault());
-  svg.addEventListener("pointermove", ev=>{
-    if (!dedos.has(ev.pointerId)) return;
-    dedos.set(ev.pointerId, {x: ev.clientX, y: ev.clientY});
-    if (pin){
-      if (dedos.size < 2) return;
-      const m = meio(), v0 = pin.v0, w = limita(v0.w*pin.d0/m.d), h = w*(v0.h/v0.w), k = pin.p.k*w/v0.w;
-      // o ponto da planta que estava entre os dedos acompanha os dedos (zoom + arrasto juntos)
-      est.set({x: pin.p.x - (m.x - pin.p.r.left - pin.p.ox)*k, y: pin.p.y - (m.y - pin.p.r.top - pin.p.oy)*k, w, h}); est.aplica();
-      return;
-    }
-    if (!arr) return; const dx = ev.clientX - arr.x, dy = ev.clientY - arr.y;
-    if (!arr.moveu && Math.hypot(dx, dy) < (ev.pointerType==="mouse" ? 4 : 8)) return;
-    if (!arr.moveu){ arr.moveu = true; try { svg.setPointerCapture(ev.pointerId); } catch(e){} svg.classList.add("arrastando"); }
-    est.set({...arr.vb, x: arr.vb.x - dx*arr.k, y: arr.vb.y - dy*arr.k}); est.aplica();
-  });
-  const solta = (ev, abrir) => {
-    dedos.delete(ev.pointerId);
-    if (pin){ if (!dedos.size){ pin = null; svg.classList.remove("arrastando"); } arr = null; return; }   // fim da pinça: não abre ficha
-    if (abrir && arr && !arr.moveu){ const g = ev.target.closest(est.alvo), bl = est.bloco && ev.target.closest(".blk");
-      if (g) abrirEstaca(g.dataset.id); else if (bl) est.bloco(bl.dataset.bloco, bl); }
-    arr = null; svg.classList.remove("arrastando");
-  };
-  svg.addEventListener("pointerup", ev=>solta(ev, true));
-  svg.addEventListener("pointercancel", ev=>solta(ev, false));
-  svg.addEventListener("click", ev=>{ const g = !ev.detail && ev.target.closest(est.alvo); if (g) abrirEstaca(g.dataset.id); });   // detail 0: veio do teclado
-}
 function ligarZoomPlanta(){
   const svg = $("#planta"); if(!svg) return;
-  ligarGestos(svg, {get: () => MAPA.vb, set: v => { MAPA.vb = v; }, base: () => MAPA.base, alvo: ".est", bloco: focarBloco,
+  ligarGestos(svg, {get: () => MAPA.vb, set: v => { MAPA.vb = v; }, base: () => MAPA.base, alvo: ".est", abrir: abrirEstaca, bloco: focarBloco,
     aplica: () => { const v = MAPA.vb; svg.setAttribute("viewBox", `${v.x} ${v.y} ${v.w} ${v.h}`); }});
 }
 $("#mapa-reset").onclick = () => { fecharCartaoBloco(); enquadrarPlanta(true); };
@@ -1431,8 +1373,8 @@ function abrirFicha(id, editar, lancar){
       <label>Data<input type="date" name="data" value="${esc(a.data||"")}" required></label>
       <label>Hora início<input type="time" name="hi" value="${esc(a.hi||"")}"></label>
       <label>Hora fim<input type="time" name="hf" value="${esc(a.hf||"")}"></label>
-      <label data-m="cota">Cota inicial (m) <small>opcional</small><input name="cotaIni" inputmode="decimal" value="${esc(a.cotaIni??"")}" placeholder="auto"></label>
-      <label data-m="cota">Cota atingida (m)<input name="cota" inputmode="decimal" value="${esc(a.cota??"")}" placeholder="ex.: -19,90"></label>
+      <label data-m="cota">Cota inicial (m) <small>opcional</small><input name="cotaIni" inputmode="${TECLADO_COTA}" value="${esc(a.cotaIni??"")}" placeholder="auto"></label>
+      <label data-m="cota">Cota atingida (m)<input name="cota" inputmode="${TECLADO_COTA}" value="${esc(a.cota??"")}" placeholder="ex.: -19,90"></label>
       <label data-m="volume">Volume (m³)<input name="volume" inputmode="decimal" value="${esc(a.volume??"")}"></label>
       <label>Equipamento<select name="equipamento"><option value="">${eqOpts.length ? "— sem equipamento —" : "— cadastre na aba Dados —"}</option>${eqOpts.map(([v, n])=>`<option value="${esc(v)}" ${v===eqAtual?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
       <label>Equipe / encarregado<input name="equipe" list="dl-equipe" value="${esc(a.equipe ?? (editar?"":ultimoEquip?.equipe||""))}"></label>
@@ -2248,7 +2190,7 @@ function produtividadePlano(){
 }
 
 // Plano de ataque: estaca -> {ini, fim, sem, balsa, proj}. Estacas da mesma folha são distribuídas em sequência dentro da folha.
-// As metálicas fora do plano são projetadas depois da última semana, na ordem da tendência, pela produtividade do plano.
+// As metálicas fora do plano e ainda não concretadas são projetadas depois da última semana, na ordem da tendência, pela produtividade do plano.
 function janelasPlanoAtaque(JC){
   const J = new Map(), P = S.planoAtaque; if (!P?.itens?.length) return J;
   const porSem = new Map(), balsa = new Map();
@@ -2269,15 +2211,17 @@ function janelasPlanoAtaque(JC){
   if (cfg.ativo !== false && pr.ultima && P.inicio){
     const nb = +cfg.balsas || pr.ultimaN, taxa = +cfg.prod || pr.taxa(nb);
     JC ||= janelasCrono();
-    const resto = S.estacas.filter(e=>e.tipo==="METALICA" && !J.has(e.id)).sort((a, b)=>{
+    const resto = S.estacas.filter(e=>e.tipo==="METALICA" && !J.has(e.id) && !C.statusEst[e.id]?.dataExec).sort((a, b)=>{
       const ta = JC.get(a.id)?.td, tb = JC.get(b.id)?.td;
       if (ta && tb) return ta.ini.localeCompare(tb.ini) || ta.fim.localeCompare(tb.fim) || ordNome(a, b);
       return ta ? -1 : tb ? 1 : ordSeg(a.segmento, b.segmento) || ordNome(a, b); });
     if (taxa > 0 && resto.length){
-      const ini0 = somaDias(segundaDe(P.inicio), 7*pr.ultima), dpe = 6/taxa;   // dias úteis por estaca
+      // começa depois da última semana do plano; se ela já passou, na próxima segunda
+      const seg1 = segundaDe(P.inicio), doPlano = somaDias(seg1, 7*pr.ultima), prox = somaDias(segundaDe(hoje()), 7);
+      const ini0 = doPlano < hoje() ? prox : doPlano, semIni = Math.round(difDias(seg1, ini0)/7) + 1, dpe = 6/taxa;   // dias úteis por estaca
       resto.forEach((e, i)=>{ const a = Math.floor(i*dpe + 1e-9), b = Math.max(a, Math.ceil((i+1)*dpe - 1e-9) - 1);
-        J.set(e.id, {ini: diaUtil(ini0, a), fim: diaUtil(ini0, b), sem: String(pr.ultima + 1 + Math.floor(a/6)), proj: true}); });
-      J.resumo = {n: resto.length, nb, taxa, inicio: ini0, fim: diaUtil(ini0, Math.max(0, Math.ceil(resto.length*dpe - 1e-9) - 1)), semanaIni: pr.ultima + 1, pr};
+        J.set(e.id, {ini: diaUtil(ini0, a), fim: diaUtil(ini0, b), sem: String(semIni + Math.floor(a/6)), proj: true}); });
+      J.resumo = {n: resto.length, nb, taxa, inicio: ini0, fim: diaUtil(ini0, Math.max(0, Math.ceil(resto.length*dpe - 1e-9) - 1)), semanaIni: semIni, pr};
     } else J.resumo = {n: resto.length, nb, taxa, pr};
   }
   return J;
@@ -2420,7 +2364,7 @@ function enquadrarSim(forcar){
 }
 const aplicaVbSim = () => document.querySelectorAll(".sim-svg").forEach(s=>s.setAttribute("viewBox", `${SIM.vb.x} ${SIM.vb.y} ${SIM.vb.w} ${SIM.vb.h}`));
 function ligarZoomSim(){
-  document.querySelectorAll(".sim-svg").forEach(svg=>ligarGestos(svg, {get: () => SIM.vb, set: v => { SIM.vb = v; }, base: () => SIM.base, alvo: ".sp", aplica: aplicaVbSim}));
+  document.querySelectorAll(".sim-svg").forEach(svg=>ligarGestos(svg, {get: () => SIM.vb, set: v => { SIM.vb = v; }, base: () => SIM.base, alvo: ".sp", abrir: abrirEstaca, aplica: aplicaVbSim}));
 }
 $("#sim-reset").onclick = () => enquadrarSim(true);
 // Girar (como no painel): botão direito + arrastar (gruda nos múltiplos de 90°) ou botões de 90°
@@ -2480,7 +2424,7 @@ function renderPlanoAtaque(){
   const porData = P.itens.filter(i=>(i.semana==null || i.semana==="") && i.ini);
   if (porData.length) linhas.push(`<tr><td><b>Por data</b></td><td>${fmtData(porData.map(i=>i.ini).sort()[0])} a ${fmtData(porData.map(i=>i.fim||i.ini).sort().pop())}</td><td class="num">${porData.length}</td><td></td><td class="muted">estacas com início/fim informados diretamente</td></tr>`);
   const R = SIM.resumoProj;
-  if (R?.fim) linhas.push(`<tr tabindex="0" class="click proj" data-ini="${R.inicio}"><td><b>${R.semanaIni}+</b></td><td>${fmtData(R.inicio)} a ${fmtData(R.fim)}</td><td class="num">${R.n}</td><td class="num">${R.nb}</td><td class="muted" style="white-space:normal">Projeção: metálicas fora do plano, na ordem da tendência, a ${fmt(R.taxa,1)} estacas/semana</td></tr>`);
+  if (R?.fim) linhas.push(`<tr tabindex="0" class="click proj" data-ini="${R.inicio}"><td><b>${R.semanaIni}+</b></td><td>${fmtData(R.inicio)} a ${fmtData(R.fim)}</td><td class="num">${R.n}</td><td class="num">${R.nb}</td><td class="muted" style="white-space:normal">Projeção: metálicas fora do plano ainda não concretadas, na ordem da tendência, a ${fmt(R.taxa,1)} estacas/semana</td></tr>`);
   $("#t-ataque").innerHTML = `<thead><tr><th>Semana</th><th>Período</th><th class="num">Qtd.</th><th class="num">Balsas</th><th>Estacas</th></tr></thead><tbody>${linhas.join("")}</tbody>`;
 }
 // Projeção do restante pela produtividade do plano
@@ -2646,7 +2590,7 @@ function renderRelatorio(){
       Object.fromEntries(Object.entries(r).filter(([, d])=>!/^\d{4}-\d{2}-\d{2}$/.test(d) || cedo(d)))]));
     S.itensGrupo = Object.fromEntries(Object.entries(orig.itensGrupo).filter(([, x])=>cedo(x.data)));
     S.interferencias = Object.fromEntries(Object.entries(orig.interferencias || {}).map(([k, l])=>[k, l.filter(x=>cedo(x.data))]).filter(([, l])=>l.length));
-    C = calcular(ref); desenharRelatorio(ate);
+    C = calcular(ref); desenharRelatorio(ref);   // data futura no período: compara os dois lados na data de hoje
   } finally { Object.assign(S, orig); C = calcular(); }
 }
 function desenharRelatorio(hj){

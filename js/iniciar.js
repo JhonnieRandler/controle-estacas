@@ -13,6 +13,7 @@
 import { ligarAnalytics } from "../../controles/firebase/firebase-init.js";
 import { lerSessao, script, carregarXLSX, carregar3D } from "../../controles/js/sessao.js";
 import "../../controles/js/teclado.js";
+import { ligarGestos } from "../../controles/js/gestos.js";
 import { montar as montarConta } from "../../controles/js/conta.js";
 
 const V = new URL(import.meta.url).searchParams.get("v");            // versão (ver importmap no HTML)
@@ -55,6 +56,7 @@ async function iniciar() {
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/dados/fundo.js"));
   Object.assign(window, { carregarXLSX, carregar3D });       // js/app.js não é módulo
+  window.ligarGestos = ligarGestos;          // js/app.js é script comum, não módulo
   await script(comV("js/app.js"));
   { const c = document.getElementById("carregando"); c.classList.add("sai"); setTimeout(() => (c.hidden = true), 400); }   // esmaece sobre a página que entra
   document.body.classList.add("pronto");          // a página entra com um fade, como na dragagem

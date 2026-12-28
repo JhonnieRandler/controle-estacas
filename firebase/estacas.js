@@ -265,16 +265,6 @@ export async function historicoDe(alvo) {
   return s.docs.map((d) => ({ id: d.id, ...d.data(), em: d.data().em?.toDate?.() || null }))
     .sort((a, b) => (b.em || 0) - (a.em || 0));
 }
-/** Uma vez, pelo administrador: linhas de histórico "criar" para o que já existia (autor atribuído). */
-export async function migrarAutores(linhas) {
-  for (let i = 0; i < linhas.length; i += 450) {
-    const b = writeBatch(db);
-    for (const l of linhas.slice(i, i + 450)) b.set(doc(refColecao(ID, "historico")), { em: serverTimestamp(), migracao: true, acao: "criar", item: null, antes: null, ...l,
-      depois: l.depois == null ? null : JSON.stringify(l.depois) });
-    await b.commit();
-  }
-  return linhas.length;
-}
 
 export function resumoPublico(crono) {
   // cp: curva diária da linha de base no P6 (a da tendência continua restrita)
@@ -304,11 +294,5 @@ export async function publicarCronogramaBase(crono, fonte) {
   b.set(refDoc(ID, "cronograma", "base"), { dados: JSON.stringify(crono), fonte: fonte || null, atualizado_em: serverTimestamp() });
   await b.commit();
   await registrarPublicacao(ID, { tipo: "cronograma base", quantidade: crono?.grupos?.length || 0, arquivos: [fonte || null] });
-}
-/** Plano de ataque original (PDF REV00), para o botão "Restaurar plano do PDF". */
-export async function publicarAtaqueRev00(plano) {
-  const b = writeBatch(db);
-  b.set(refDoc(ID, "planos", "ataque_rev00"), { dados: JSON.stringify(plano), atualizado_em: serverTimestamp() });
-  await b.commit();
 }
 export const registrar = (dados) => registrarPublicacao(ID, dados);
