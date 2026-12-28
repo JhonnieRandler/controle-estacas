@@ -82,7 +82,7 @@ const SEED_CSV = window.ESTACAS_SEED_CSV || "segmento;estaca\n";   // js/dados/c
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-const num = v => { if (v === "" || v == null) return null; const n = Number(String(v).replace(",", ".")); return Number.isFinite(n) ? n : null; };
+const num = v => { if (v === "" || v == null) return null; const n = Number(String(v).replace(",", ".").replace(/^\s*[−–]/, "-")); return Number.isFinite(n) ? n : null; };
 const fmt = (v, d = 2) => v == null || !Number.isFinite(v) ? "–" : v.toLocaleString("pt-BR", {minimumFractionDigits:d, maximumFractionDigits:d});
 // vai para innerHTML: o texto vem do banco e é tratado aqui
 const fmtData = s => s ? esc(String(s).split("-").reverse().join("/")) : "";
@@ -367,8 +367,12 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
     const concl = new Set(aps.filter(a=>a.concluida).map(a=>a.etapa));
     const iniciadas = new Set(aps.map(a=>a.etapa));
     const nConcl = ets.filter(t=>concl.has(t.id)).length;
-    const ints = interferenciasDe(e.id, aps), intAtiva = nConcl===ets.length ? null : ints.find(i=>!i.fim) || null;
-    const status = nConcl===ets.length ? "Concluída" : intAtiva ? "Interferência" : aps.length ? "Em execução" : "Não iniciada";
+    const etP = ETAPA_PLANO[e.tipo];
+    // "Concretada" = etapa que executa a estaca (injeção R4 / concretagem M5). O arrasamento das metálicas fica
+    // fora da contagem por decisão da obra; ele só entra no avanço físico.
+    const dataExec = concl.has(etP) ? aps.filter(a=>a.etapa===etP && a.concluida).map(a=>a.data).sort().pop() : null;
+    const ints = interferenciasDe(e.id, aps), intAtiva = dataExec ? null : ints.find(i=>!i.fim) || null;
+    const status = dataExec ? "Concretada" : intAtiva ? "Interferência" : aps.length ? "Em execução" : "Não iniciada";
     const datas = aps.map(a=>a.data).filter(Boolean).sort();
     const finalDe = id => { const l = aps.filter(a=>a.etapa===id && a.cota!=null); return l.length ? l[l.length-1].cota : null; };
     const camisaId = ets[0].id, pinoId = ets.find(t=>t.alvo==="cota_pe_pino_m").id;
@@ -376,15 +380,14 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
     const etC = etapaCronograma(e.tipo);   // raiz: não há (o arrasamento é do bloco)
     const dataArr = etC && concl.has(etC.id) ? aps.filter(a=>a.etapa===etC.id && a.concluida).map(a=>a.data).sort().pop() : null;
     const pw = PESO.get(e.id);
-    const etP = ETAPA_PLANO[e.tipo], pl = PLANO.get(e.id);
-    const dataExec = concl.has(etP) ? aps.filter(a=>a.etapa===etP && a.concluida).map(a=>a.data).sort().pop() : null;
+    const pl = PLANO.get(e.id);
     statusEst[e.id] = {
       plano: pl || null, dataExec,
       atrasoPlano: pl ? (dataExec ? Math.round((new Date(dataExec)-new Date(pl.fim))/864e5) : (ref>pl.fim ? Math.round((new Date(ref)-new Date(pl.fim))/864e5) : null)) : null,
       arrConcl: !!dataArr, dataArr, peso: pw ? pw.peso : 0,
       status, ints, intAtiva, nConcl, nEtapas: ets.length, pct: nConcl/ets.length, concl, iniciadas,
       dataIni: datas[0]||null,
-      dataFim: status==="Concluída" ? aps.filter(a=>a.concluida).map(a=>a.data).sort().pop() : null,
+      dataFim: nConcl===ets.length ? aps.filter(a=>a.concluida).map(a=>a.data).sort().pop() : null,
       ultima: datas[datas.length-1]||null,
       cotaCamisa: finalDe(camisaId), cotaPino: finalDe(pinoId), volReal: vol || null,
       proxEtapa: ets.find(t=>!concl.has(t.id)) || null,
@@ -398,7 +401,7 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
   const blocos = {};
   for (const b of BLOCOS.values()){
     const sts = b.ids.map(id=>statusEst[id]), n = sts.length;
-    const nExec = sts.filter(s=>s.status==="Concluída" && s.dataExec).length, nCurado = sts.filter(s=>s.curado).length;
+    const nExec = sts.filter(s=>s.nConcl===s.nEtapas).length, nCurado = sts.filter(s=>s.curado).length;
     const liberacao = nExec===n ? sts.map(s=>s.curaFim).sort().pop() : null;   // fim da cura da última estaca
     const reg = S.blocos[b.chave] || {};
     // sequência obrigatória: estacas injetadas → arrasamento → forma → armadura/concretagem → cura do bloco
@@ -525,7 +528,7 @@ function renderPainel(){
   const area = valorSeg("p-area"), disc = valorSeg("p-disc"), seg = segsSel();
   const lista = filtraEstacas(area, disc, seg);
   const st = lista.map(e=>C.statusEst[e.id]);
-  const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
+  const tot = st.length, ok = st.filter(s=>s.status==="Concretada").length, run = st.filter(s=>s.status==="Em execução").length;
   const intf = st.filter(s=>s.status==="Interferência").length;
   const pctEt = avancoPond(lista);
   // previstas até hoje pela baseline: estacas cuja data prevista (curva da execução no P6) já passou
@@ -536,23 +539,23 @@ function renderPainel(){
   const apsF = S.apontamentos.filter(a=>ids.has(a.estacaId) && !C.statusEst[a.estacaId]?.intAtiva);
   const dias = new Set(apsF.map(a=>a.data)).size;
   const mTot = apsF.reduce((s,a)=>s+(C.res[a.id]?.metros>0?C.res[a.id].metros:0),0);
-  // estacas concluídas é o número principal; o avanço físico ponderado só anda no arrasamento (metálicas) e no
+  // estacas concretadas é o número principal; o avanço físico ponderado só anda no arrasamento (metálicas) e no
   // bloco (raiz), então fica como número secundário, com a explicação na dica
   $("#kpis").innerHTML = [
-    ["Estacas concluídas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% · previstas até hoje: <b>${prevN}</b> (${dif(ok - prevN, 0, "")})`],
+    ["Estacas concretadas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% · previstas até hoje: <b>${prevN}</b> (${dif(ok - prevN, 0, "")})`],
     ["Em execução", run, (intf ? `<span style="color:${COR_INTERF};font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span> · ` : "") + `${tot-ok-run-intf} não iniciadas`],
     ["Metros executados", fmt(mTot,1)+" m", `${dias} dia${dias===1?"":"s"} com produção`],
     ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelo cronograma", "sec", "Pesos do P6: nas metálicas o avanço conta no arrasamento e nas provas de carga; nas raiz, no bloco. Por isso fica abaixo da contagem de estacas."]
   ].map(([l,v,s,c,dica])=>`<div class="card kpi"${dica ? ` title="${esc(dica)}"` : ""}><div class="l">${l}${dica ? " ⓘ" : ""}</div><div class="v ${c||""}">${v}</div><div class="l">${s}</div></div>`).join("");
 
-  const contar = es => [es.filter(e=>C.statusEst[e.id].status==="Concluída").length, es.filter(e=>C.statusEst[e.id].status==="Em execução").length];
+  const contar = es => [es.filter(e=>C.statusEst[e.id].status==="Concretada").length, es.filter(e=>C.statusEst[e.id].status==="Em execução").length];
 
   // uma tabela só: segmentos, depois disciplinas, e o total do recorte
   const linhaAv = (rot, es, cls) => { const [o,r] = contar(es), av = avancoPond(es);
     return `<tr${cls ? ` class="${cls}"` : ""}><td>${rot}</td><td class="num">${o} / ${es.length}<span class="mini"><i style="width:${o/(es.length||1)*100}%"></i></span></td><td class="num">${r}</td><td class="num">${fmt(av*100,2)}%</td></tr>`; };
   const segs = [...new Set(lista.map(e=>e.segmento))].sort(ordSeg);
   const grupos = [["RAIZ","Estaca raiz Ø410","var(--raiz)"],["1016","Metálica Ø1016","var(--m1016)"],["1219","Metálica Ø1219","var(--m1219)"]];
-  $("#prog-seg").innerHTML = lista.length ? `<table class="t-av"><thead><tr><th></th><th class="num">Concluídas</th><th class="num">Em execução</th><th class="num" title="Ponderado pelos pesos do cronograma">Avanço físico</th></tr></thead><tbody>
+  $("#prog-seg").innerHTML = lista.length ? `<table class="t-av"><thead><tr><th></th><th class="num">Concretadas</th><th class="num">Em execução</th><th class="num" title="Ponderado pelos pesos do cronograma">Avanço físico</th></tr></thead><tbody>
     <tr class="grp"><td colspan="4">Por segmento</td></tr>${segs.map(sg=>linhaAv(esc(nomeSegmento(sg)), lista.filter(e=>e.segmento===sg))).join("")}
     <tr class="grp"><td colspan="4">Por disciplina</td></tr>${grupos.map(([k,n,cor])=>{ const es = lista.filter(e=>tipoChave(e)===k);
       return es.length ? linhaAv(`<span class="tipo-dot" style="background:${cor}"></span>${n}`, es) : ""; }).join("")}
@@ -865,12 +868,12 @@ function renderMapa(sel, info){
   // filme: status de cada estaca na data do controle deslizante (mesma regra da Simulação)
   const t = MAPA.t, stEm = s => { if (!t) return s.status;
     const w = s.dataIni ? {ini: s.dataIni, fim: s.dataExec || null, ints: s.ints.length ? s.ints : null} : s.ints.length ? {ini: s.ints[0].data, fim: null, ints: s.ints} : null;
-    return {exe:"Em execução", ok:"Concluída", int:"Interferência"}[estadoSim(w, t)] || "Não iniciada"; };
+    return {exe:"Em execução", ok:"Concretada", int:"Interferência"}[estadoSim(w, t)] || "Não iniciada"; };
   if (t){ const c = st => es.filter(e=>stEm(C.statusEst[e.id])===st).length;
-    info = {...info, tot: es.length, ok: c("Concluída"), run: c("Em execução"), intf: c("Interferência")}; }
+    info = {...info, tot: es.length, ok: c("Concretada"), run: c("Em execução"), intf: c("Interferência")}; }
   let o = ($("#mapa-fundo").checked ? desenhoFundo(G) : "") + desenhoEstrutura(E, ext, temMalha, PAL_TEMA, t);
   // estacas do recorte
-  const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concluída":"#2e8b57","Interferência":COR_INTERF};
+  const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concretada":"#2e8b57","Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
   const raio = {RAIZ:0.45, "1016":0.95, "1219":1.1};
   const modoArm = VE_ARM && $("#mapa-modo").value === "arm", corArm = ARM_COR();
@@ -891,10 +894,10 @@ function renderMapa(sel, info){
       <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – ${modoArm ? "ARMAÇÃO" : "AVANÇO"}</b><span>Laje estaqueada · Terminal de contêineres</span></div>
       <div class="cb-cel"><span>Recorte</span><b>${esc(recorte)}</b></div>
       ${modoArm ? `<div class="cb-cel"><span>Armação</span><b>${["pronta","parcial","inst"].map(k=>`${es.filter(e=>armacaoDe(e).estado===k).length} ${ARM_NOME[k].toLowerCase()}`).join(" · ")}</b></div>` : ""}
-      <div class="cb-cel"${modoArm ? ' style="display:none"' : ""}><span>Estacas</span><b>${info.ok} concluídas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
+      <div class="cb-cel"${modoArm ? ' style="display:none"' : ""}><span>Estacas</span><b>${info.ok} concretadas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
       <div class="cb-cel"><span>Posição em</span><b>${fmtData(t || hoje())}</b></div>
       <div class="cb-leg">
-        ${modoArm ? ["nada","parcial","pronta","inst"].map(k=>`<span><i class="lg" style="background:${corArm[k]}"></i>${ARM_NOME[k]}</span>`).join("") : `<span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>`}
+        ${modoArm ? ["nada","parcial","pronta","inst"].map(k=>`<span><i class="lg" style="background:${corArm[k]}"></i>${ARM_NOME[k]}</span>`).join("") : `<span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concretada</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>`}
         <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz Ø410</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span>
         <span><i class="lg" style="border-radius:2px;background:#fff0c2;border:1px dashed #3b7dd8"></i>Bloco arrasado</span><span><i class="lg" style="border-radius:2px;background:#bfe3cc;border:1px dashed #3b7dd8"></i>Bloco concretado</span>
       </div>
@@ -1079,7 +1082,7 @@ function renderEstacas(){
       && (!fsg || e.segmento===fsg);
   }).sort((a,b)=>ordSeg(a.segmento,b.segmento) || ordSeg(a.estaca,b.estaca));
   $("#f-count").textContent = `${lista.length} estacas`;
-  const pill = s => `<span class="pill ${s==="Concluída"?"ok":s==="Em execução"?"run":s==="Interferência"?"bad":"todo"}">${s}</span>`;
+  const pill = s => `<span class="pill ${s==="Concretada"?"ok":s==="Em execução"?"run":s==="Interferência"?"bad":"todo"}">${s}</span>`;
   // volume real por estaca: soma dos apontamentos de injeção/concretagem
   const volReal = new Map();
   for (const a of S.apontamentos) if (ET_CONC.has(a.etapa) && a.volume) volReal.set(a.estacaId, (volReal.get(a.estacaId) || 0) + a.volume);
@@ -1111,8 +1114,10 @@ function renderBlocos(){
       <td class="num">${fmt(b.peso ? b.ganho/b.peso*100 : 0, 2)}%</td><td class="num">${fmt(b.peso/PESO_TOTAL*100, 2)}%</td></tr>`).join("") || '<tr><td colspan="11" class="muted">Nenhum bloco de estacas raiz no segmento.</td></tr>'
   }</tbody>`;
 }
+// quem digita a data no teclado passa por 0002, 0020, 0202 antes de 2026
+const anoIncompleto = v => !!v && v < "2020";
 function mudarDataBloco(ev){
-  const i = ev.target.closest("input[data-bloco][data-et]"); if (!i) return;
+  const i = ev.target.closest("input[data-bloco][data-et]"); if (!i || anoIncompleto(i.value)) return;
   const k = i.dataset.bloco, et = i.dataset.et, b = C.blocos[k], reg = S.blocos[k] ||= {};
   const ordem = ["ARR", "FORMA", "ARMCONC"], idx = ordem.indexOf(et), nome = ETAPAS_BLOCO.find(x=>x.id===et).nome;
   const volta = () => { i.value = reg[et] || ""; if (!Object.keys(reg).length) delete S.blocos[k]; };
@@ -1120,7 +1125,7 @@ function mudarDataBloco(ev){
     const min = et==="ARR" ? b.liberacao : reg[ordem[idx-1]];
     if (!min){ alert(et==="ARR" ? "O bloco só pode ser arrasado depois que todas as estacas forem injetadas." : "Conclua antes a etapa anterior do bloco."); return volta(); }
     if (i.value < min){ alert(`${nome}: a data não pode ser anterior a ${fmtData(min)} (${et==="ARR" ? `fim da cura de ${CURA_DIAS} dias da última estaca do bloco` : "conclusão da etapa anterior"}).`); return volta(); }
-    if (i.value > hoje() && !confirm(`${fmtData(i.value)} é uma data futura. Confirmar mesmo assim?`)) return volta();
+    if (i.value > hoje()){ alert(`${nome}: ${fmtData(i.value)} é uma data futura. Informe só o que já foi feito.`); return volta(); }
     const depois = ordem.slice(idx+1).filter(x=>reg[x] && reg[x] < i.value);
     if (depois.length){ alert("Há etapas seguintes do bloco com data anterior a esta. Corrija-as primeiro."); return volta(); }
     reg[et] = i.value;
@@ -1148,8 +1153,9 @@ function renderEnsaios(){
   }</tbody>`;
 }
 const mudarEnsaio = ev=>{
-  const i = ev.target.closest("[data-ensaio]"); if (!i) return;
+  const i = ev.target.closest("[data-ensaio]"); if (!i || anoIncompleto(i.value)) return;
   const x = ENSAIOS.find(y=>y.tag===i.dataset.ensaio), c = concretadaEm(x.estacaId);
+  if (i.value > hoje()){ toast("A data não pode ser futura"); i.value = S.ensaios[x.tag]?.data || ""; return; }
   if (i.value && (!c || i.value < c)){ toast(c ? `A data não pode ser antes da concretagem (${fmtData(c)})` : "A estaca ainda não foi concretada"); i.value = S.ensaios[x.tag]?.data || ""; return; }
   if (i.value) S.ensaios[i.dataset.ensaio] = {data: i.value}; else delete S.ensaios[i.dataset.ensaio];
   salvar(); render(); toast(i.value ? `${i.dataset.ensaio} executada em ${fmtData(i.value)}` : `${i.dataset.ensaio}: data removida`);
@@ -1167,7 +1173,8 @@ function renderItens(){
   }</tbody>`;
 }
 $("#t-itens").addEventListener("change", ev=>{
-  const i = ev.target.closest("[data-item]"); if(!i) return;
+  const i = ev.target.closest("[data-item]"); if (!i || anoIncompleto(i.value)) return;
+  if (i.value > hoje()){ toast("A data não pode ser futura"); i.value = S.itensGrupo[i.dataset.item]?.data || ""; return; }
   if (i.value) S.itensGrupo[i.dataset.item] = {data: i.value}; else delete S.itensGrupo[i.dataset.item];
   salvar(); C = calcular(); toast(i.value ? "Item concluído" : "Conclusão removida");
 });
@@ -1288,7 +1295,7 @@ function renderSemana(){
     <tfoot><tr><th>Total (${lista.length} estacas no recorte)</th>${usadas.map(k=>`<th class="num">${tot[k]}</th>`).join("")}</tr></tfoot>`;
   const sw = SEMANA, sf = somaDias(sw, 6), c = porSemana.get(sw) || {bl:[], td:[], pl:[], real:[]};
   $("#sem-tit").textContent = `Semana de ${fmtData(sw)} a ${fmtData(sf)}`;
-  const chip = (e, d) => { const s = C.statusEst[e.id], cls = s.status==="Concluída"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"";
+  const chip = (e, d) => { const s = C.statusEst[e.id], cls = s.status==="Concretada"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"";
     return `<span class="chip ${cls}" role="button" tabindex="0" data-id="${esc(e.id)}" title="${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${s.status}${d?` · ${fmtData(d)}`:""}">${esc(e.estaca)}${d?` <span class="muted">${fmtData(d).slice(0,5)}</span>`:""}</span>`; };
   const coluna = (titulo, k, grupoDe, nomeGrupo) => {
     const es = c[k].slice().sort((a,b)=>(DT.get(a.id)[k]).localeCompare(DT.get(b.id)[k]) || ordNome(a,b));
@@ -1305,7 +1312,7 @@ function renderSemana(){
     coluna(ROTULO_TD, "td", grupoCrono, nomeCrono("td"))
   ];
   if (temPlano) colunas.push(coluna("Plano de ação (estacas raiz)", "pl", e=>PLANO.get(e.id)?.equipamento || "", g=>esc(g)));
-  colunas.push(coluna("Realizado (execução concluída)", "real", e=>nomeSegmento(e.segmento), g=>esc(g)));
+  colunas.push(coluna("Realizado (concretadas)", "real", e=>nomeSegmento(e.segmento), g=>esc(g)));
   $("#sem-det").innerHTML = `<div class="sem-cols">${colunas.join("")}</div>
     <p class="muted" style="font-size:12px;margin:10px 0 0">Cada estaca aparece em uma única semana. Baseline e tendência: as estacas de cada grupo do cronograma seguem a curva diária da execução do grupo no P6 (perfuração/cravação). Plano: data da estaca. Realizado: data de conclusão da injeção (raiz) ou da concretagem (metálicas). Cor: cinza = não iniciada · amarelo = em execução · verde = concluída.</p>`;
 }
@@ -1391,7 +1398,7 @@ function abrirFicha(id, editar, lancar){
         <span class="muted">Estaca em pausa: aparece em vermelho e fica fora da produção. O próximo apontamento lançado nela encerra a interferência.</span>
         ${CAMPO ? `<br><button type="button" class="btn sec sm" id="int-rem" style="margin-top:6px">Remover (lançada por engano)</button>` : ""}</div>`;
       if (enc.length) h += `<div class="muted" style="font-size:12px;margin:4px 0 8px">Interferências encerradas: ${enc.map(i=>`${fmtData(i.data)} a ${fmtData(i.fim)}${i.obs ? ` (${esc(i.obs)})` : ""}`).join(" · ")}</div>`;
-      if (CAMPO && !at && s.status!=="Concluída") h += `<details class="int-nova"><summary>Registrar interferência</summary>
+      if (CAMPO && !at && s.status!=="Concretada") h += `<details class="int-nova"><summary>Registrar interferência</summary>
         <form id="frm-int" class="form"><label>Data da ocorrência<input type="date" name="data" value="${hoje()}" required></label>
         <label class="full">O que foi encontrado<input name="obs" placeholder="ex.: obstrução a −8 m; equipe passou para a próxima estaca"></label>
         <div class="actions"><button class="btn bad" type="submit">Registrar interferência</button></div></form></details>`;
@@ -1438,6 +1445,7 @@ function abrirFicha(id, editar, lancar){
   if (fInt) fInt.onsubmit = ev => {
     ev.preventDefault();
     const f = new FormData(fInt), data = f.get("data"); if (!data) return alert("Informe a data da ocorrência.");
+    if (data > hoje()) return alert(`${fmtData(data)} é uma data futura. Corrija a data da ocorrência.`);
     S.interferencias ||= {};
     S.interferencias[id] = [...(S.interferencias[id] || []), {id: uid(), data, obs: f.get("obs").trim(), criadoEm: new Date().toISOString()}];
     salvar(); render(); abrirFicha(id); toast("Interferência registrada: estaca em pausa");
@@ -1463,10 +1471,21 @@ function abrirFicha(id, editar, lancar){
       concluida: f.get("concluida")==="on", criadoEm: editar?.criadoEm || new Date().toISOString(), alteradoEm: new Date().toISOString()
     };
     if (!reg.data) return alert("Informe a data.");
+    if (reg.data > hoje()) return alert(`${fmtData(reg.data)} é uma data futura. Corrija a data do apontamento.`);
+    for (const [k, nome] of et.medida==="cota" ? [["cotaIni", "Cota inicial"], ["cota", "Cota atingida"]] : et.medida==="volume" ? [["volume", "Volume"]] : [])
+      if (f.get(k).trim() && reg[k]==null) return alert(`${nome}: "${f.get(k).trim()}" não é um número. Escreva só o valor, ex.: ${k==="volume" ? "33,5" : "-19,90"}.`);
+    if (reg.volume!=null && reg.volume <= 0) return alert("O volume tem de ser maior que zero.");
     if (bloqueada(et.id)) return alert(`A etapa "${et.nome}" já foi concluída nesta estaca em ${fmtData(conclPor[et.id].data)}. Para corrigir, edite aquele apontamento.`);
     if (editar && editar.concluida && !reg.concluida && aps.some(x=>x.id!==editar.id && x.etapa===et.id && (x.data+(x.hi||"")) > (editar.data+(editar.hi||"")))
         && !confirm("Ao desmarcar a conclusão, os apontamentos posteriores desta etapa voltam a ser contabilizados. Continuar?")) return;
-    if (et.medida==="cota" && reg.cota!=null && reg.cota > (e.cota_arrasamento_m ?? 99)) { if(!confirm("A cota atingida está acima da cota de arrasamento. Confirmar mesmo assim?")) return; }
+    // possível, mas fora do comum: pede confirmação
+    const conf = [], horas = (minutos(reg.hi, reg.hf) || 0) / 60, faltam = ets.slice(0, ets.indexOf(et)).filter(t=>!conclPor[t.id]).map(t=>t.nome);
+    if (reg.cota!=null && reg.cota > (e.cota_arrasamento_m ?? 99)) conf.push("A cota atingida está acima da cota de arrasamento.");
+    if (reg.cota!=null && e[et.alvo]!=null && reg.cota < e[et.alvo] - 3) conf.push(`A cota atingida (${fmt(reg.cota)} m) está mais de 3 m abaixo da de projeto (${fmt(e[et.alvo])} m).`);
+    if (reg.volume!=null && e.vol_total && reg.volume > 2*e.vol_total) conf.push(`O volume (${fmt(reg.volume)} m³) é mais que o dobro do de projeto (${fmt(e.vol_total)} m³).`);
+    if (horas > 14) conf.push(`O horário dá ${fmt(horas, 1)} horas de trabalho (${reg.hi} a ${reg.hf}).`);
+    if (reg.concluida && faltam.length && (et.id===ETAPA_PLANO[e.tipo] || et.cronograma)) conf.push(`Ainda sem conclusão nesta estaca: ${faltam.join(", ")}.`);
+    if (conf.length && !confirm(conf.join("\n") + "\n\nConfirmar mesmo assim?")) return;
     const pos = editar ? S.apontamentos.findIndex(x=>x.id===editar.id) : -1;
     if (editar && pos < 0) return alert("Este apontamento foi excluído por outra pessoa enquanto você editava. Nada foi gravado: lance de novo se ele ainda valer.");
     if (editar) S.apontamentos[pos] = reg; else S.apontamentos.push(reg);
@@ -1541,12 +1560,22 @@ function renderArm(){
 ["#a-seg","#a-tipo","#a-pend"].forEach(s=>$(s).addEventListener("change", renderArm));
 $("#a-busca").addEventListener("input", renderArm);
 $("#am-data").value = hoje();
+// página aberta de um dia para o outro: as datas que ainda estavam em "hoje" acompanham o dia novo
+let diaAberto = hoje();
+const virarDia = () => { const hj = hoje(); if (hj === diaAberto) return;
+  if ($("#am-data").value === diaAberto) $("#am-data").value = hj;
+  if (VX.armData === diaAberto) VX.armData = null;
+  const c = $("#vx-arm-data"); if (c?.value === diaAberto) c.value = hj;
+  diaAberto = hj; render(); };
+setInterval(virarDia, 60000);
+document.addEventListener("visibilitychange", virarDia);
 let armEditar = false;   // evita marcar um tramo sem querer: só com "Apontar" ligado
 function modoArmEditar(sim){ armEditar = sim; $("#a-editar").classList.toggle("on", sim); $("#a-editar").textContent = sim ? "Concluir apontamento" : "Apontar tramos"; document.body.classList.toggle("arm-editando", sim); renderArm(); }
 $("#a-editar").addEventListener("click", () => modoArmEditar(!armEditar));
 document.addEventListener("click", ev=>{ if (armEditar && ev.target.closest("#nav button") && !ev.target.closest('[data-tab="arm"]')) modoArmEditar(false); });
 // marca ou desfaz (com confirmação) a montagem do tramo k da estaca; usado pela aba Armação e pela vista explodida
 function marcarTramo(id, k, data){
+  if (data > hoje()){ toast("A data não pode ser futura"); return false; }
   const e = S.estacas.find(x=>x.id===id), n = tramosDe(e).t.length;
   const r = S.armacao[id] ? structuredClone(S.armacao[id]) : {t: []};
   while (r.t.length < n) r.t.push({});
@@ -1618,12 +1647,12 @@ const VX = {
     const pecas = this.pecasDe(e, s, aps);
     const SIT = {ok:"Concluída", run:"Em andamento", bad:"Parada (interferência)", todo:"Não iniciada"};
     const b = e.tipo==="RAIZ" && s.bloco ? C.blocos[s.bloco] : null;
-    const pillS = `<span class="pill ${s.status==="Concluída"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"todo"}">${s.status}</span>`;
+    const pillS = `<span class="pill ${s.status==="Concretada"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"todo"}">${s.status}</span>`;
     $("#dlg-t").innerHTML = `${esc(e.estaca)} <span class="muted" style="font-weight:400">· ${tipoNome(e)} · Segmento ${esc(nomeSegmento(e.segmento))} · ${esc(e.bloco_eixo)}</span>`;
     $("#dlg-b").innerHTML = `
       <div class="vx-topo">${pillS}
         <span>Início <b>${s.dataIni ? fmtData(s.dataIni) : "–"}</b></span>
-        <span>Término <b>${s.dataFim ? fmtData(s.dataFim) : "–"}</b></span>
+        <span>Concretada em <b>${s.dataExec ? fmtData(s.dataExec) : "–"}</b></span>
         ${s.curaFim ? `<span>Cura ${s.curado ? "concluída em" : "até"} <b>${fmtData(s.curaFim)}</b></span>` : ""}
         ${s.intAtiva ? `<span class="neg">Interferência desde <b>${fmtData(s.intAtiva.data)}</b></span>` : ""}
         ${ensaiosDe(id).map(x=>`<span>${x.tag} (${x.tipo}) <b>${S.ensaios[x.tag] ? "executada em " + fmtData(S.ensaios[x.tag].data) : "programada"}</b></span>`).join("")}
@@ -1661,7 +1690,7 @@ const VX = {
     this.modo = "bloco"; this.bloco = kb;
     const es = S.estacas.filter(e=>C.statusEst[e.id]?.bloco===kb).sort((x, y)=>ordSeg(x.estaca, y.estaca));
     const pill = st => `<span class="pill ${st==="Concluído" ? "ok" : st==="Não iniciado" ? "todo" : "run"}">${esc(st)}</span>`;
-    const pillE = s => `<span class="pill ${s.status==="Concluída"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"todo"}">${s.status}</span>`;
+    const pillE = s => `<span class="pill ${s.status==="Concretada"?"ok":s.status==="Em execução"?"run":s.status==="Interferência"?"bad":"todo"}">${s.status}</span>`;
     const min = {ARR: b.liberacao, FORMA: b.datas.ARR, ARMCONC: b.datas.FORMA};
     $("#dlg-t").innerHTML = `Bloco ${esc(b.nome)} <span class="muted" style="font-weight:400">· Estacas raiz · Segmento ${esc(nomeSegmento(b.segmento))} · ${b.n} estacas</span>`;
     $("#dlg-b").innerHTML = `
@@ -1703,7 +1732,7 @@ const VX = {
     const tag = (txt, sit, p, dy) => { const el = document.createElement("div"); el.className = "vx-tag " + sit; el.textContent = txt; wrap.appendChild(el); this.tags.push({el, p, dy}); };
     tag(`Bloco ${b.nome}`, b.status==="Concluído" ? "ok" : b.datas.ARR ? "run" : "todo", {x: 0, y: esp + 0.2, z: 0}, sobe);
     es.forEach(e=>{ const q = G.P.get(e.id); if (!q) return;
-      const s = C.statusEst[e.id], sit = s.status==="Concluída" ? "ok" : s.status==="Em execução" ? "run" : s.status==="Interferência" ? "bad" : "todo";
+      const s = C.statusEst[e.id], sit = s.status==="Concretada" ? "ok" : s.status==="Em execução" ? "run" : s.status==="Interferência" ? "bad" : "todo";
       const h = (e.cota_arrasamento_m - e.cota_pe_pino_m)*sv, r = Math.max(0.2, e.diametro_mm/2000*1.4);
       const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 20), new THREE.MeshLambertMaterial({color: COR[sit], transparent: sit==="todo", opacity: sit==="todo" ? 0.4 : 1, depthWrite: sit!=="todo"}));
       m.position.set(q.x - cx, 0, q.y - cz); m.userData = {py: (e.cota_arrasamento_m - arr)*sv - h/2, estaca: e.id}; this.g.add(m);
@@ -1915,7 +1944,7 @@ function tabelas(){
     CotaArrasamento_m: e.cota_arrasamento_m, CotaPeCamisaProjeto_m: e.cota_pe_camisa_m, CotaPePinoProjeto_m: e.cota_pe_pino_m,
     CompCamisa_m: e.comp_camisa_m, CompPinoOuFolhelho_m: e.tipo==="RAIZ"?e.comp_trecho_folhelho_m:e.comp_pino_m, CompTotal_m: e.comp_total_m,
     VolumeProjeto_m3: e.vol_total, CargaTrabalho_kN: e.carga_trabalho_kN, Documento: e.documento,
-    Status: s.status, EtapasConcluidas: s.nConcl, EtapasTotal: s.nEtapas, PercAvanco: +s.pct.toFixed(4), Concluida: s.status==="Concluída"?1:0,
+    Status: s.status, EtapasConcluidas: s.nConcl, EtapasTotal: s.nEtapas, PercAvanco: +s.pct.toFixed(4), Concluida: s.nConcl===s.nEtapas?1:0,
     DataInicio: d(s.dataIni), DataConclusao: d(s.dataFim), DiasExecucao: s.dataIni&&s.dataFim ? Math.round((d(s.dataFim)-d(s.dataIni))/864e5)+1 : null,
     CotaPeCamisaReal_m: s.cotaCamisa, DesvioCamisa_m: s.cotaCamisa!=null ? +(s.cotaCamisa - e.cota_pe_camisa_m).toFixed(2) : null,
     CotaPePinoReal_m: s.cotaPino, DesvioPino_m: s.cotaPino!=null ? +(s.cotaPino - e.cota_pe_pino_m).toFixed(2) : null,
@@ -1935,7 +1964,7 @@ function tabelas(){
     Grupo: g.grupo, Categoria: g.categoria, WBS: g.wbs, Nome: g.nome, Segmento: segDoGrupo(g.grupo), PesoTotal: g.peso_total,
     AtividadeArrasamento: g.arrasamento.id, PesoArrasamento: g.arrasamento.peso, PesoItensGrupo: g.extras.reduce((s,x)=>s+x.peso,0),
     NumEstacas: g.estacas.length, BL_Inicio: d(g.bl_ini), BL_Fim: d(g.bl_fim), Tend_Inicio: d(g.tend_ini), Tend_Fim: d(g.tend_fim),
-    EstacasConcluidas: g.estacas.filter(id=>C.statusEst[id]?.status==="Concluída").length, Observacao: g.nota || null
+    EstacasConcluidas: g.estacas.filter(id=>C.statusEst[id]?.nConcl===C.statusEst[id]?.nEtapas && C.statusEst[id]).length, Observacao: g.nota || null
   })) : [];
   const fItensGrupo = EXTRAS.map(x=>({AtividadeID: x.id, Grupo: x.grupo, Segmento: x.segmento, Item: x.tipoItem, Nome: x.nome, Peso: x.peso,
     Peso_perc: +(x.peso/PESO_TOTAL).toFixed(6), BL_Fim: d(x.bl_fim), Tend_Fim: d(x.tend_fim), Realizado: d(S.itensGrupo[x.id]?.data), Concluido: S.itensGrupo[x.id]?1:0}));
@@ -2327,7 +2356,7 @@ function atualizarSim(){
       if (g.getAttribute("class") !== cls) g.setAttribute("class", cls);
       if (st==="ok") ok++; else if (st==="exe") exe.push(g.dataset.id); else if (st==="int") nInt++;
     });
-    $("#sim-cont-"+fn).innerHTML = `<span><b>${ok}</b> / ${SIM.lista.length} concluídas · <b>${exe.length}</b> em execução${nInt ? ` · <b style="color:#d93025">${nInt}</b> com interferência` : ""}</span>
+    $("#sim-cont-"+fn).innerHTML = `<span><b>${ok}</b> / ${SIM.lista.length} concretadas · <b>${exe.length}</b> em execução${nInt ? ` · <b style="color:#d93025">${nInt}</b> com interferência` : ""}</span>
       <span class="bar" style="width:150px"><i style="width:${ok/n*100}%;background:var(--ok)"></i><i style="width:${exe.length/n*100}%;background:var(--run)"></i></span>`;
     $("#sim-exe-"+fn).innerHTML = exe.length
       ? `<span class="muted">Em execução:</span> ` + exe.map(id=>{ const e = estacaPorId(id); return `<span class="chip run" role="button" tabindex="0" data-id="${esc(id)}">${esc(e.estaca)} <span class="muted">${esc(e.segmento)}</span></span>`; }).join("")
@@ -2581,7 +2610,7 @@ function svgPlanta(es, W, H){
   let {x, y, w, h} = caixaRecorte(ext, temMalha, G.rot); const ar = W/H;
   if (w/h < ar){ const nw = h*ar; x -= (nw-w)/2; w = nw; } else { const nh = w/ar; y -= (nh-h)/2; h = nh; }
   let o = ($("#rel-fundo").checked ? desenhoFundo(G, "#7d8796") : "") + desenhoEstrutura(E, ext, temMalha, PAL_CLARO);
-  const corSt = {"Não iniciada":PAL_CLARO.naoIni, "Em execução":"#f0b400", "Concluída":"#2e8b57", "Interferência":COR_INTERF};
+  const corSt = {"Não iniciada":PAL_CLARO.naoIni, "Em execução":"#f0b400", "Concretada":"#2e8b57", "Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8", "1016":"#e08a3c", "1219":"#6b4fbb"}, raio = {RAIZ:0.5, "1016":0.95, "1219":1.1};
   for (const e of es){ const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e);
     o += `<circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" fill="${corSt[s.status]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/>`; }
@@ -2617,7 +2646,7 @@ function desenharRelatorio(hj){
   $("#rel-seg").value = seg;
   const lista = filtraEstacas(area, disc, seg);
   const st = lista.map(e=>C.statusEst[e.id]);
-  const tot = st.length, ok = st.filter(s=>s.status==="Concluída").length, run = st.filter(s=>s.status==="Em execução").length;
+  const tot = st.length, ok = st.filter(s=>s.status==="Concretada").length, run = st.filter(s=>s.status==="Em execução").length;
   const intf = st.filter(s=>s.status==="Interferência").length;
   const pc = v => fmt(v*100, 2) + "%";
   const av = avancoPond(lista), bl = previstoPond(lista, hj, "bl"), td = comCron ? previstoPond(lista, hj, "td") : null;
@@ -2627,12 +2656,12 @@ function desenharRelatorio(hj){
   const barra = (r, b, t, alta) => `<div class="rf-barra${alta ? " alta" : ""}"><i style="width:${Math.min(100, r*100)}%"></i>
     <b class="mk-bl" style="left:${Math.min(100, b*100)}%" title="Baseline"></b>${t == null ? "" : `<b class="mk-td" style="left:${Math.min(100, t*100)}%" title="Tendência"></b>`}</div>`;
   const linha = (rot, es) => { const r = avancoPond(es), b = previstoPond(es, hj, "bl"), t = comCron ? previstoPond(es, hj, "td") : null;
-    const o2 = es.filter(e=>C.statusEst[e.id].status==="Concluída").length;
+    const o2 = es.filter(e=>C.statusEst[e.id].status==="Concretada").length;
     return `<div class="rf-lin"><div class="rf-lin-t"><span>${rot} <small>${o2}/${es.length} estacas</small></span><span><b>${pc(r)}</b> <small>${t == null ? "" : `tend. ${pc(t)} · `}base ${pc(b)}</small></span></div>${barra(r, b, t)}</div>`; };
   const disc3 = [["RAIZ","Estaca raiz Ø410","#3b7dd8"],["1016","Metálica Ø1016","#e08a3c"],["1219","Metálica Ø1219","#6b4fbb"]]
     .map(([k, n, c])=>{ const es = lista.filter(e=>tipoChave(e)===k); return es.length ? linha(`<i class="rf-dot" style="background:${c}"></i>${n}`, es) : ""; }).join("");
   const segs = [...new Set(lista.map(e=>e.segmento))].sort(ordSeg).map(sg=>{ const es = lista.filter(e=>e.segmento===sg), r = avancoPond(es), t = comCron ? previstoPond(es, hj, "td") : null;
-    return `<div class="rf-seg"><div class="rf-seg-n">${esc(nomeSegmento(sg))}</div><div class="rf-seg-v">${pc(r)}</div>${barra(r, previstoPond(es, hj, "bl"), t)}<div class="rf-seg-q">${es.filter(e=>C.statusEst[e.id].status==="Concluída").length}/${es.length} estacas${t == null ? "" : ` · tend. ${pc(t)}`}</div></div>`; }).join("");
+    return `<div class="rf-seg"><div class="rf-seg-n">${esc(nomeSegmento(sg))}</div><div class="rf-seg-v">${pc(r)}</div>${barra(r, previstoPond(es, hj, "bl"), t)}<div class="rf-seg-q">${es.filter(e=>C.statusEst[e.id].status==="Concretada").length}/${es.length} estacas${t == null ? "" : ` · tend. ${pc(t)}`}</div></div>`; }).join("");
   // blocos das estacas raiz do recorte
   const blocos = [...new Set(lista.map(e=>C.statusEst[e.id].bloco).filter(Boolean))].map(k=>C.blocos[k]).sort((a, b)=>ordSeg(a.segmento, b.segmento) || ordSeg(a.nome, b.nome));
   const corBloco = b => b.status==="Concluído" ? "ok" : ["Bloco em cura","Forma aplicada","Arrasado"].includes(b.status) ? "blk" : b.status==="Não iniciado" ? "" : "run";
@@ -2654,7 +2683,7 @@ function desenharRelatorio(hj){
       <div class="rf-esq">
         <div class="rf-card rf-planta"><div class="rf-card-t"><h3>Planta de estaqueamento</h3><span class="rf-chip">${esc(recorte)}</span></div>
           ${planta || '<div class="rf-vazio">Nenhuma estaca no recorte</div>'}
-          <div class="rf-leg"><span><i style="background:#c5ccd6"></i>Não iniciada</span><span><i style="background:#f0b400"></i>Em execução</span><span><i style="background:#2e8b57"></i>Concluída</span>
+          <div class="rf-leg"><span><i style="background:#c5ccd6"></i>Não iniciada</span><span><i style="background:#f0b400"></i>Em execução</span><span><i style="background:#2e8b57"></i>Concretada</span>
             <span><i class="anel" style="border-color:#3b7dd8"></i>Raiz Ø410</span><span><i class="anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="anel" style="border-color:#6b4fbb"></i>Ø1219</span>
             ${blocos.length ? '<span><i class="q" style="background:#fff0c2"></i>Bloco arrasado</span><span><i class="q" style="background:#bfe3cc"></i>Bloco concretado</span>' : ""}</div>
         </div>
@@ -2666,12 +2695,12 @@ function desenharRelatorio(hj){
           <div class="rf-hero-l"><div class="rf-big">${pc(av)}</div>
             <div class="rf-prev"><p class="rf-prev-t">Previsto em ${fmtData(hj).slice(0, 5)}</p>${td == null ? "" : `<div><span>Tendência (${esc(CRONO_REF)})</span><b>${pc(td)}</b>${desvio(av, td)}</div>`}<div><span>Baseline</span><b>${pc(bl)}</b>${desvio(av, bl)}</div></div></div>
           ${barra(av, bl, td, true)}
-          <div class="rf-hero-r"><div class="rf-cont"><b>${ok}</b>/${tot} estacas concluídas · <b>${run}</b> em execução${intf ? ` · <b style="color:#d93025">${intf}</b> com interferência` : ""} · <b>${tot - ok - run - intf}</b> não iniciadas</div></div>
+          <div class="rf-hero-r"><div class="rf-cont"><b>${ok}</b>/${tot} estacas concretadas · <b>${run}</b> em execução${intf ? ` · <b style="color:#d93025">${intf}</b> com interferência` : ""} · <b>${tot - ok - run - intf}</b> não iniciadas</div></div>
         </div>
         <div class="rf-card"><div class="rf-card-t"><h3>Avanço por disciplina</h3><div class="rf-mk"><span><i class="g"></i>Realizado</span>${comCron ? '<span><i class="t"></i>Tendência</span>' : ""}<span><i class="b"></i>Baseline</span></div></div>${disc3 || '<p class="rf-vazio">—</p>'}</div>
         ${blocosHtml}
         <div class="rf-card rf-sem"><h3>${esc(nomePer)} <small>${fmtData(pIni)} a ${fmtData(pFim)}</small></h3>
-          <div class="rf-kpis mini q4 prod"><div><b>${cPer}</b><span>concluídas</span></div>
+          <div class="rf-kpis mini q4 prod"><div><b>${cPer}</b><span>concretadas</span></div>
             <div><b>${fmt(prod.metros, 1)} m</b><span>executados</span></div>
             <div><b>${fmt(prod.volume, 1)} m³</b><span>concretados</span></div>
             <div><b>${prod.dias}</b><span>dias c/ produção</span></div></div>

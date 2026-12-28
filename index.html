@@ -26,25 +26,25 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.24a",
-  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.24a",
-  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.24a",
-  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.24a",
-  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.24a",
-  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.24a",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.24a"}}</script>
+  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.28e",
+  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.28e",
+  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.28e",
+  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.28e",
+  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.28e",
+  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.28e",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.28e"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.24a">
-<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.24a">
-<link rel="stylesheet" href="css/app.css?v=2026.12.24a">
+<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.28e">
+<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.28e">
+<link rel="stylesheet" href="css/app.css?v=2026.12.28e">
 </head>
 <!-- Página única. Painel e relatório são públicos; com login (coleção acessos, a mesma dos outros controles):
      Produção lança o que estiver marcado (estacas, armação, concretagem); Gestão vê também o planejamento e a tendência; o administrador edita tudo.
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.24a"></script>
+<script src="js/esqueleto.js?v=2026.12.28e"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -144,7 +144,7 @@
       </div>
       <div class="sim-linha">
         <b id="sim-data" class="sim-data"></b><span id="sim-folha" class="pill bas"></span>
-        <span class="sim-leg"><span><i class="lg" style="background:#e6eaef;border:1px solid #b8c2cc"></i>A executar</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concluída</span><span><i class="lg" style="background:#d93025"></i>Interferência</span><span><i class="lg" style="background:#9fd3b4"></i>Projeção (tons claros)</span><span><i class="lg" style="background:#fff;border:1px dashed #8a96a3"></i>Sem data na sequência</span>
+        <span class="sim-leg"><span><i class="lg" style="background:#e6eaef;border:1px solid #b8c2cc"></i>A executar</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concretada</span><span><i class="lg" style="background:#d93025"></i>Interferência</span><span><i class="lg" style="background:#9fd3b4"></i>Projeção (tons claros)</span><span><i class="lg" style="background:#fff;border:1px dashed #8a96a3"></i>Sem data na sequência</span>
           <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span></span>
       </div>
     </div>
@@ -180,7 +180,7 @@
         <input id="f-busca" placeholder="Buscar estaca ou eixo..." style="width:170px">
         <select id="f-seg" class="sel-seg"></select>
         <select id="f-tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Metálica Ø1016</option><option value="1219">Metálica Ø1219</option></select>
-        <select id="f-status"><option value="">Todos os status</option><option>Não iniciada</option><option>Em execução</option><option>Interferência</option><option>Concluída</option></select>
+        <select id="f-status"><option value="">Todos os status</option><option>Não iniciada</option><option>Em execução</option><option>Interferência</option><option>Concretada</option></select>
         <span class="muted" id="f-count"></span>
       </div>
       <div class="scroll"><table id="t-estacas"></table></div>
@@ -318,6 +318,6 @@
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.24a"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.28e"></script>
 </body>
 </html>
