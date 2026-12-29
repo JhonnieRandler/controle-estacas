@@ -76,7 +76,7 @@ function porDia(){
   $("#ap-lista").innerHTML = [...dias].sort((a, b) => a[0] < b[0] ? 1 : -1).slice(0, limite).map(([d, es]) => {
     const t = [...es.values()].flat().filter(a => !C.res[a.id].invalido), m = t.reduce((s, a) => s + Math.max(0, C.res[a.id].metros || 0), 0), c = t.filter(a => a.concluida && ET_CONC.has(a.etapa)).length;
     const res = [c && s1(c, "concretada", "concretadas"), m && `${nf(m, 1)} m executados`].filter(Boolean).join(", ");
-    return `<li><h3>${new Date(d + "T12:00").toLocaleDateString("pt-BR", {weekday:"long", day:"2-digit", month:"2-digit"})}<small>${res}</small></h3>` + [...es].map(([id, l]) => `<button data-e="${esc(id)}"><b>${esc(E(id).estaca)}</b><span>${emOrdem(l).map(a => { const v = valorDe(a);
+    return `<li class="a-dia"><h3>${new Date(d + "T12:00").toLocaleDateString("pt-BR", {weekday:"long", day:"2-digit", month:"2-digit"})}<small>${res}</small></h3>` + [...es].map(([id, l]) => `<button data-e="${esc(id)}"><b>${esc(E(id).estaca)}</b><span>${emOrdem(l).map(a => { const v = valorDe(a);
       return `<span class="a-ln">${nomeEt(a.etapa)}${C.res[a.id].invalido ? " (depois da conclusão, não conta)" : a.concluida ? "" : " (não terminou)"}${v != null ? ` <b>${txt(medida(a.etapa), v)} ${un(a.etapa)}</b>` : ""}</span>`; }).join("")}</span><span aria-hidden="true">›</span></button>`).join("") + `</li>`;
   }).join("") + maisLinhas(dias.size) || nada("Nenhum apontamento neste período.");
 }
@@ -127,7 +127,7 @@ function bloco(id){
 
 /* ===================== FORMULÁRIO ===================== */
 // F é o rascunho aberto; uma linha por etapa que falta, mais as que estão em edição (u = id do apontamento)
-let F = null, foco = null, limpo = true /* o primeiro dígito num campo já preenchido troca o valor */, insiste = false, atras = null;
+let F = null, foco = null, limpo = true /* o primeiro dígito num campo já preenchido troca o valor */, insiste = false;
 const usada = l => l.u || l.s;
 // a mesma etapa pode ter uma linha por dia: só a última pode concluir
 const irma = (ln, l, n) => l.u ? undefined : (n < 0 ? ln.slice(0, ln.indexOf(l)).reverse() : ln.slice(ln.indexOf(l) + 1)).find(x => !x.u && x.k === l.k && x.s);
@@ -153,7 +153,7 @@ function abrir(id, editar){
   if (!E(id)) return;
   F = CONCRETA && D.ras[id] || vazio(id, ultData()); confere(F);
   foco = null; insiste = false;
-  if (!$("#ap-f").open) { atras = $("#dlg").open ? id : null; $("#ap-f").showModal(); }
+  if (!$("#ap-f").open) $("#ap-f").showModal();
   desenha(); $("#ap-fc").scrollTop = 0;
   if (editar) edita(editar);
 }
@@ -293,7 +293,7 @@ function aviso(m, desfaz){
   clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 9000);
 }
 // a janela que ficou por baixo (ficha ou vista 3D) mostra o que acabou de mudar
-function fundo(){ if (!$("#dlg").open || !atras) return; if ($("#ap-bloco")) abrirFicha($("#ap-bloco").dataset.e); else if ($("#vx-wrap") && VX.modo === "estaca") VX.abrir(atras); }
+function fundo(){ if (!$("#dlg").open) return; if ($("#ap-bloco")) abrirFicha($("#ap-bloco").dataset.e); else if ($("#vx-wrap") && VX.modo === "estaca") VX.abrir(VX.id, true); }
 // grava e devolve a função que desfaz só o que foi mexido (o que outra pessoa lançou nesse meio-tempo fica)
 function grava(novos, trocados, excluidos){   // trocados: [antes, depois]
   const troca = (sai, entra) => { const x = new Map(entra.map(a => [a.id, a])), fora = new Set(sai); S.apontamentos = S.apontamentos.filter(a => !fora.has(a.id)).map(a => { const y = x.get(a.id); x.delete(a.id); return y || a; }).concat([...x.values()]); };
@@ -340,8 +340,9 @@ $("#ap-f").addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.targ
 $("#ap-f").addEventListener("close", () => {
   foco = null; $("#ap-kp").hidden = true; if (abaAtual === "lanc") lista();
   if ($("#ap-bloco")) fundo();   // rascunho deixado para depois muda o botão da ficha
-  if (!$("#ap-to").hidden) ($("#dlg").open ? $("#dlg") : document.body).append($("#ap-to")); $("#ap-to").classList.toggle("a-d", $("#dlg").open);
 });
+// o aviso acompanha a janela que continua aberta
+for (const f of ["#ap-f", "#ar-f"]) $(f).addEventListener("close", () => { const t = $("#ap-to"), d = $("#dlg").open; if (t.closest("dialog") === $(f)) (d ? $("#dlg") : document.body).append(t), t.classList.toggle("a-d", d); });
 $("#ap-fx").onclick = () => $("#ap-f").close();
 $("#ap-fc").addEventListener("focusin", ev => { const i = ev.target.dataset.v; limpo = true; if (i != null) { teclado(+i); if (!TOQUE()) ev.target.select(); } else if (!$("#ap-kp").hidden) teclado(null); });
 $("#ap-fc").addEventListener("focusout", ev => { const d = ev.target.dataset; if (d.v != null) formata(+d.v); if (d.h === "ci" && F.ln[d.i]) { const v = ler("cota", ev.target.value); if (v != null && !Number.isNaN(v)) ev.target.value = F.ln[d.i].ci = txt("cota", v); } });
@@ -364,7 +365,7 @@ $("#ap-fc").addEventListener("click", ev => {
   else if (d.des) { F.ln.splice(d.des, 1); foco = null; if (!F.ln.some(usada)) Object.assign(F, vazio(F.e, F.dt)); mexe(); }
   else if (d.ex) excluir(F.ln[d.ex].u);
   else if (b.id === "ap-desc") { const f = copia(F); delete D.ras[F.e]; guarda(); abrir(F.e); aviso("Rascunho descartado.", () => { D.ras[f.e] = f; guarda(); if ($("#ap-f").open) abrir(f.e); else lista(); }); }
-  else if (b.id === "ap-ficha") { const id = F.e; atras = id; $("#ap-f").close(); abrirFicha(id); }
+  else if (b.id === "ap-ficha") { const id = F.e; $("#ap-f").close(); abrirFicha(id); }
 });
 // ficha da estaca: os botões do bloco abrem o formulário por cima
 $("#dlg-b").addEventListener("click", ev => { const b = ev.target.closest("#ap-bloco button"); if (b) abrir($("#ap-bloco").dataset.e, b.dataset.ed); });
@@ -434,5 +435,5 @@ $("#ap-vista").onclick = ev => { const b = ev.target.closest("button"); if (b) {
 $("#ap-tipo").onclick = ev => { const b = ev.target.closest("button"); if (b) { tipo = b.dataset.tp; troca(); } };
 $("#ap-seg").onchange = $("#ap-per").onchange = $("#ap-busca").oninput = $("#ap-de").onchange = $("#ap-ate").onchange = troca;
 $("#ap-lista").onclick = ev => { const b = ev.target.closest("button"); if (!b) return; if (b.dataset.mais) { limite += 40; lista(); } else abrir(b.dataset.e); };
-return {lista, abrir, bloco};
+return {lista, abrir, bloco, aviso, fundo};
 })();

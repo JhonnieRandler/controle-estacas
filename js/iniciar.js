@@ -59,6 +59,7 @@ async function iniciar() {
   window.ligarGestos = ligarGestos;          // js/app.js é script comum, não módulo
   await script(comV("js/app.js"));
   await script(comV("js/lancar.js"));
+  await script(comV("js/tramos.js"));
   { const c = document.getElementById("carregando"); c.classList.add("sai"); setTimeout(() => (c.hidden = true), 400); }   // esmaece sobre a página que entra
   document.body.classList.add("pronto");          // a página entra com um fade, como na dragagem
 

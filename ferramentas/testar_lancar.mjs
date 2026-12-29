@@ -21,7 +21,7 @@ const monta = (perm) => new Function("$", "document", "matchMedia", "requestAnim
   const calc = () => ({ res: Object.assign({}, ...S.estacas.map((e) => contasEstaca(e, emOrdem(S.apontamentos.filter((a) => a.estacaId === e.id))))),
     statusEst: Object.fromEntries(S.estacas.map((e) => { const l = S.apontamentos.filter((a) => a.estacaId === e.id); return [e.id, { concl: new Set(l.filter((a) => a.concluida).map((a) => a.etapa)), iniciadas: new Set(l.map((a) => a.etapa)) }]; })) });
   let C = calc(); const render = () => { C = calc(); }, salvar = () => Promise.resolve(1);
-  ${le("lancar.js").replace("return {lista, abrir, bloco};", "return {ler, txt, vazio, maisUmDia, registros, grava, lerMensagem, confere, bloco, comoAp, S, C: () => C};")}
+  ${le("lancar.js").replace("return {lista, abrir, bloco, aviso, fundo};", "return {ler, txt, vazio, maisUmDia, registros, grava, lerMensagem, confere, bloco, comoAp, S, C: () => C};")}
   return AP;`)(el, el(), () => ({ matches: false }), () => {}, {}, perm);
 const T = monta("campo"), R = "01A|B2-2", M = "01A|0-A";
 

@@ -270,6 +270,7 @@ header .logo .ll{stroke:var(--brand-ink)}
 .vx-acoes{margin-left:auto;display:flex;gap:6px}
 .vx-wrap{position:relative;height:min(58vh,520px);border:1px solid var(--line);border-radius:10px;background:var(--soft);overflow:hidden;touch-action:none}
 .vx-wrap canvas{display:block;width:100%;height:100%}
+#vx-exp{position:absolute;right:8px;bottom:8px;z-index:2}
 .vx-msg{display:none;position:absolute;inset:0;align-items:center;justify-content:center;color:var(--muted);font-size:13px}
 .vx-tag{position:absolute;left:0;top:0;pointer-events:none;white-space:nowrap;font-size:11px;font-weight:600;padding:2px 6px;border-radius:6px;background:var(--card);border:1px solid var(--line);transition:opacity .2s}
 .vx-tag.ok{border-color:var(--ok)}.vx-tag.run{border-color:var(--run)}.vx-tag.bad{border-color:var(--bad)}
@@ -278,19 +279,12 @@ header .logo .ll{stroke:var(--brand-ink)}
 .vx-tab td,.vx-tab th{font-size:12px}
 @media (max-width:640px){.vx-tag{font-size:10px;padding:1px 4px}.vx-tag span{display:none}.vx-wrap{height:48vh}.vx-acoes{margin-left:0}}
 /* ---------- armação (tramos) ---------- */
-.tramos{display:flex;flex-wrap:wrap;gap:6px}
-.tramo{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:3px 7px;font-size:12px;white-space:nowrap}
-.tramo.ok{border-color:#2a9df4;background:rgba(42,157,244,.1)}
-.tramo input[type=date]{font-size:12px;padding:1px 4px}
 .arm-kp{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;font-size:13px}
 .arm-kp .lg{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:-1px}
 #mapa-modo{font-size:12px;padding:2px 4px}
 body:not([data-lanca-arm="1"]) .so-prod{display:none !important}
 body:not([data-vearm="1"]) .ve-arm{display:none !important}
 .dlgConta .verComo{margin-top:12px}
-.tramo .tb{font:inherit;font-size:11px;padding:2px 6px;margin-left:4px;border-radius:10px;border:1px solid var(--borda,#ccc);background:transparent;color:inherit;cursor:pointer}
-.tramo .tb.ok{background:#2a9df4;border-color:#2a9df4;color:#fff}
-.tramo .tb small{opacity:.85}
 
 /* ---------- acabamento (igual nos três controles): transições, rolagem, cabeçalho no celular ---------- */
 button,a,input,select,textarea,.chip{transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .2s ease,transform .15s ease}
@@ -305,15 +299,6 @@ header .marca:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
 /* o esqueleto do carregamento esmaece enquanto a página entra */
 .carregando{transition:opacity .4s ease}
 
-.tramo .tb:disabled{cursor:default;opacity:.75}
-.tramo .tb:not(.ok):disabled{display:none}
-#a-editar.on{background:#f0b400;border-color:#f0b400;color:#1a1a1a}
-body.arm-editando #t-arm{outline:2px solid #f0b400;outline-offset:2px;border-radius:6px}
-.vx-arm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px;margin-top:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}
-.vx-arm.on{border-color:#f0b400;box-shadow:0 0 0 1px #f0b400}
-.vx-arm .tramos{flex-basis:100%;display:flex;gap:6px;flex-wrap:wrap}
-.vx-arm .tb{font:inherit;font-size:12px;padding:6px 10px;border-radius:14px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
-.vx-arm .tb.ok{background:#2a9df4;border-color:#2a9df4;color:#fff}
 /* planta: blocos das raiz tocáveis e cartão do bloco aproximado */
 #planta .blk{pointer-events:all;cursor:zoom-in}
 .bloco-card{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin-bottom:8px;padding:8px 12px;border:1px solid var(--brand);border-radius:8px;background:var(--card);font-size:13px;animation:acEntra .2s ease-out}
@@ -360,3 +345,18 @@ button.btn.ic{display:inline-flex;align-items:center;justify-content:center;gap:
 #t-estacas .neg{color:var(--bad);font-weight:600}#t-estacas .pos{color:var(--warn,#c47f17);font-weight:600}
 #t-ensaios .tag-PDA{color:#e0413a}#t-ensaios .tag-PCE{color:#d63cc8}
 .ficha-proj{margin:4px 0 12px}.ficha-proj summary{cursor:pointer;font-weight:600;font-size:13px;padding:8px 0}
+.vx-arm{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:13px;margin-top:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px}.vx-arm .r-mini{flex:1 1 140px;margin:0}
+/* etapas do bloco das estacas raiz */
+.bl-bt{font:inherit;font-weight:600;min-height:32px;padding:0 12px;border:1px solid var(--brand);border-radius:16px;background:var(--card);color:var(--brand);cursor:pointer;white-space:nowrap}
+.bl-bt.ok{border-color:transparent;background:var(--pill-ok-bg);color:var(--pill-ok)}.bl-ok{color:var(--pill-ok);font-weight:600}
+.bl-et{list-style:none;margin:0;padding:0;font-size:13px}.bl-et li{position:relative;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;min-height:44px;padding:4px 0 4px 26px}
+.bl-et li::before{content:"";position:absolute;left:3px;top:50%;width:12px;height:12px;margin-top:-6px;border-radius:50%;border:2px solid var(--muted);background:var(--card);box-sizing:border-box;z-index:1}.bl-et .ok::before{background:var(--ok);border-color:var(--ok)}
+.bl-et li:not(:last-child)::after{content:"";position:absolute;left:8px;top:50%;height:100%;width:2px;background:var(--line)}
+@media (pointer:coarse){.bl-bt{min-height:40px}}
+#vx-exp.alto{top:8px;bottom:auto}
+@media (max-width:640px){.lm,.lm + .muted{order:1}}
+/* legenda e etapa das miniaturas no 3D do bloco (cores iguais a VX.CORES) */
+.lm{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;margin-top:6px}.lm span{display:inline-flex;align-items:center;gap:5px}.lm i{width:12px;height:14px;box-sizing:border-box;border-radius:3px;border:2px solid var(--k);--k:#9aa6b2}
+.lm .lm-run{--k:#e0a100;background:var(--k)}.lm .lm-bad{--k:#d93025;background:var(--k)}.lm .lm-camisa{--k:#5f7f9c}.lm .lm-folhelho{--k:#94663a}.lm .lm-conc{--k:#2e8b57;background:var(--k)}
+.lm .lm-arm{--k:#2a9df4;background:repeating-linear-gradient(var(--k) 0 1px,transparent 1px 4px)}.lm .lm-arm.inst{--k:#2e8b57}
+.lm-et{display:block;white-space:normal;color:var(--muted);font-size:12px}
