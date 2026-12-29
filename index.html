@@ -26,32 +26,43 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.29x",
-  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.29x",
-  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.29x",
-  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.29x",
-  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.29x",
-  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.29x",
-  "../controles/js/relatorio.js":"../controles/js/relatorio.js?v=2026.12.29x",
-  "../controles/js/celular.js":"../controles/js/celular.js?v=2026.12.29x",
-  "../controles/js/imprimir.js":"../controles/js/imprimir.js?v=2026.12.29x",
-  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.29x",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.29x"}}</script>
+  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.29y",
+  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.29y",
+  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.29y",
+  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.29y",
+  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.29y",
+  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.29y",
+  "../controles/js/relatorio.js":"../controles/js/relatorio.js?v=2026.12.29y",
+  "../controles/js/celular.js":"../controles/js/celular.js?v=2026.12.29y",
+  "../controles/js/imprimir.js":"../controles/js/imprimir.js?v=2026.12.29y",
+  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.29y",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.29y"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.29x">
-<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.29x">
-<link rel="stylesheet" href="css/app.css?v=2026.12.29x">
-<link rel="stylesheet" href="css/lancar.css?v=2026.12.29x">
-<link rel="stylesheet" href="../controles/css/celular.css?v=2026.12.29x">
+<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.29y">
+<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.29y">
+<link rel="stylesheet" href="css/app.css?v=2026.12.29y">
+<link rel="stylesheet" href="css/lancar.css?v=2026.12.29y">
+<link rel="stylesheet" href="../controles/css/celular.css?v=2026.12.29y">
+<!-- baixa em paralelo o que o carregador pede um por um: em rede de celular a página abre bem antes -->
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.4.0/firebase-app.js">
+<link rel="modulepreload" href="https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js">
+<link rel="modulepreload" href="../controles/firebase/firebase-init.js?v=2026.12.29y">
+<link rel="modulepreload" href="../controles/firebase/controles.js?v=2026.12.29y">
+<link rel="modulepreload" href="./firebase/estacas.js?v=2026.12.29y">
+<link rel="preload" as="script" href="js/dados/cadastro.js?v=2026.12.29y">
+<link rel="preload" as="script" href="js/dados/fundo.js?v=2026.12.29y">
+<link rel="preload" as="script" href="js/app.js?v=2026.12.29y">
+<link rel="preload" as="script" href="js/lancar.js?v=2026.12.29y">
+<link rel="preload" as="script" href="js/tramos.js?v=2026.12.29y">
 </head>
 <!-- Página única. Painel e relatório são públicos; com login (coleção acessos, a mesma dos outros controles):
      Produção lança o que estiver marcado (estacas, armação, concretagem); Gestão vê também o planejamento e a tendência; o administrador edita tudo.
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="../controles/js/esqueleto.js?v=2026.12.29x"></script>
-<script src="js/esqueleto.js?v=2026.12.29x"></script>
+<script src="../controles/js/esqueleto.js?v=2026.12.29y"></script>
+<script src="js/esqueleto.js?v=2026.12.29y"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -337,6 +348,6 @@
 </form></dialog>
 <div id="ap-to" class="apo" role="status" hidden><span></span><button type="button">Desfazer</button></div>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.29x"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.29y"></script>
 </body>
 </html>

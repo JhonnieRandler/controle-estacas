@@ -1308,7 +1308,7 @@ function abrirFicha(id){
     </div>` : ""}
     ${(()=>{ const p = PESO.get(e.id); if(!p) return "";
       const g = GRUPOS.get(p.grupo);
-      return `<div class="info"><b>Cronograma:</b> ${esc(g.nome || "grupo " + g.grupo)}<br>Execução prevista: baseline <b>${fmtData(p.exBl[0])} a ${fmtData(p.exBl[1])}</b> ${VE_CRON ? ` · tendência <b>${fmtData(p.exTd[0])} a ${fmtData(p.exTd[1])}</b>` : ""}${s.dataArr?` · arrasada em <b>${fmtData(s.dataArr)}</b>`:""}</div>`; })()}
+      return `<div class="info"><b>Cronograma:</b> ${esc(g.nome || "grupo " + g.grupo)}<br>Execução prevista: baseline <b>${fmtData(p.exBl[0])} a ${fmtData(p.exBl[1])}</b> ${VE_CRON && p.exTd[0] ? ` · tendência <b>${fmtData(p.exTd[0])} a ${fmtData(p.exTd[1])}</b>` : ""}${s.dataArr?` · arrasada em <b>${fmtData(s.dataArr)}</b>`:""}</div>`; })()}
     <details class="ficha-proj"><summary>Dados de projeto</summary>
     <div class="specs">
       ${sp("Coordenadas E / S", `${fmt(e.coord_E,2)} / ${fmt(e.coord_S,2)}`)}
@@ -1463,7 +1463,7 @@ const VX = {
         ${ensaiosDe(id).map(x=>`<span>${x.tag} (${x.tipo}) <b>${S.ensaios[x.tag] ? "executada em " + fmtData(S.ensaios[x.tag].data) : "programada"}</b></span>`).join("")}
         ${b ? `<span>Bloco ${esc(b.nome)}: <b>${esc(b.status)}</b></span>` : ""}
         <span class="vx-acoes">${b ? `<button type="button" class="btn sec sm" id="vx-bloco">Ver bloco ${esc(b.nome)}</button>` : ""}${INTERNO ? `<button type="button" class="btn ${CONCRETA ? "sec " : ""}sm" id="vx-ficha">Abrir ficha</button>` : ""}${CONCRETA ? '<button type="button" class="btn sm" id="vx-lanc">Lançar apontamento</button>' : ""}</span></div>
-      <div class="vx-wrap" id="vx-wrap"><button type="button" class="btn sec sm" id="vx-exp">Montar</button><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
+      <div class="vx-wrap" id="vx-wrap"><button type="button" class="btn sec sm" id="vx-exp">Juntar</button><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Arraste para girar · role ou use dois dedos para aproximar · diâmetros ampliados para leitura; comprimentos e cotas reais.</div>
       <div style="overflow:auto"><table class="vx-tab"><thead><tr><th>Etapa</th><th>Situação</th><th>Executado / projeto</th><th>Equipamento</th></tr></thead><tbody>
       ${pecas.map(p=>`<tr><td><span class="vx-dot ${p.sit}"></span><b>${p.t.id}</b> ${esc(p.t.nome)}</td>
@@ -1473,7 +1473,7 @@ const VX = {
         return PRODUCAO && a ? `<div class="vx-arm"><b>Armação</b>${AR.gaiola(a)}<span>${AR.texto(a)}</span><button type="button" class="btn sm" id="vx-arm">${a.estado==="inst" ? "Ver tramos" : "Apontar tramos"}</button></div>` : ""; })()}
       <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc(e.documento || "")}</div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
-    $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
+    $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Juntar" : "Separar"; };
     if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id);
     if (CONCRETA) $("#vx-lanc").onclick = () => AP.abrir(id);
     if (b) $("#vx-bloco").onclick = () => this.abrirBloco(s.bloco);
@@ -1495,7 +1495,7 @@ const VX = {
         <span>Estacas injetadas <b>${b.nExec}/${b.n}</b></span><span>Curadas <b>${b.nCurado}/${b.n}</b></span>
         ${b.liberacao ? `<span>Liberação p/ arrasamento <b>${fmtData(b.liberacao)}</b></span>` : ""}
         ${b.curaBlocoFim ? `<span>Cura do bloco ${b.datas.CURA_BLOCO ? "concluída em" : "até"} <b>${fmtData(b.curaBlocoFim)}</b></span>` : ""}</div>
-      <div class="vx-wrap" id="vx-wrap"><button type="button" class="btn sec sm alto" id="vx-exp">Montar</button><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
+      <div class="vx-wrap" id="vx-wrap"><button type="button" class="btn sec sm alto" id="vx-exp">Juntar</button><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
       <div class="lm">${this.legendaMini(minis)}</div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Toque numa estaca para abrir a vista dela · arraste para girar · role ou use dois dedos para aproximar · estacas encurtadas e espessura do bloco ilustrativa (cotas reais na tabela de cada estaca).</div>
       <ol class="bl-et">${ETAPAS_BLOCO.map(x=>`<li class="${b.datas[x.id] ? "ok" : ""}"><b>${x.auto ? "Cura do bloco" : esc(x.nome)}</b><span>${x.auto ? curaBloco(b) : etapaBloco(b, x.id)}</span></li>`).join("")}</ol>
@@ -1507,7 +1507,7 @@ const VX = {
       </tbody></table></div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#dlg-b").querySelectorAll("tr.click[data-id]").forEach(tr=>tr.onclick = () => this.abrir(tr.dataset.id));
-    $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
+    $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Juntar" : "Separar"; };
     if (!this.iniciar()) return this.esperar3D(()=>this.abrirBloco(kb));
     const wrap = $("#vx-wrap"); wrap.appendChild(this.r.domElement);
     while (this.g.children.length){ const m = this.g.children.pop(); m.geometry.dispose(); m.material.dispose(); }
@@ -1536,10 +1536,10 @@ const VX = {
       this.mini(e, minis.get(e.id), sit, q.x - cx, q.y - cz, r, c=>(c - arr)*sv);
       tag(e.estaca, sit, {x: q.x - cx, y: (e.cota_arrasamento_m - arr)*sv - h - 0.4, z: q.y - cz}, 0);
     });
-    $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar";
+    $("#vx-exp").textContent = this.alvo ? "Juntar" : "Separar";
     this.tamanho();
     if (manter) return;
-    this.t = 0; this.alvo = 1; $("#vx-exp").textContent = "Montar";
+    this.t = 0; this.alvo = 1; $("#vx-exp").textContent = "Juntar";
     // de cima, em ângulo: aparece o arranjo das estacas sob o bloco
     const tg = Math.tan(this.cam.fov*Math.PI/360), cy = (esp + sobe - (L - esp))/2;
     const dist = Math.max((L + sobe)*1.3, diag*1.15/this.cam.aspect)/(2*tg);
@@ -1702,10 +1702,10 @@ const VX = {
       // etiquetas alternadas em duas alturas para não encavalar
       wrap.appendChild(el); this.tags.push({el, x, y: p.topo - y0 + R*(i%2 ? 3.2 : 0.8)});
     });
-    $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar";
+    $("#vx-exp").textContent = this.alvo ? "Juntar" : "Separar";
     this.tamanho();
     if (manter) return;   // redesenho depois de apontar: mantém a câmera e a separação
-    this.t = 0; this.alvo = 1; $("#vx-exp").textContent = "Montar";
+    this.t = 0; this.alvo = 1; $("#vx-exp").textContent = "Juntar";
     // câmera de frente, um pouco acima, enquadrando as peças separadas
     const larg = pecas.length * gap, tg = Math.tan(this.cam.fov*Math.PI/360);
     const dist = Math.max(L*1.45, larg*1.15/this.cam.aspect) / (2*tg) + R*2;
@@ -2200,7 +2200,7 @@ function atualizarSim(){
       if (g.getAttribute("class") !== cls) g.setAttribute("class", cls);
       if (st==="ok") ok++; else if (st==="exe") exe.push(g.dataset.id); else if (st==="int") nInt++;
     });
-    $("#sim-cont-"+fn).innerHTML = `<span><b>${ok}</b> / ${SIM.lista.length} concretadas · <b>${exe.length}</b> em execução${nInt ? ` · <b style="color:#d93025">${nInt}</b> com interferência` : ""}</span>
+    $("#sim-cont-"+fn).innerHTML = `<span><b>${ok}</b> / ${SIM.lista.length} concretadas · <b>${exe.length}</b> em execução${nInt ? ` · <b style="color:var(--pill-bad)">${nInt}</b> com interferência` : ""}</span>
       <span class="bar" style="width:150px"><i style="width:${ok/n*100}%;background:var(--ok)"></i><i style="width:${exe.length/n*100}%;background:var(--run)"></i></span>`;
     $("#sim-exe-"+fn).innerHTML = exe.length
       ? `<span class="muted">Em execução:</span> ` + exe.map(id=>{ const e = estacaPorId(id); return `<span class="chip run" role="button" tabindex="0" data-id="${esc(id)}">${esc(e.estaca)} <span class="muted">${esc(e.segmento)}</span></span>`; }).join("")
