@@ -360,21 +360,8 @@ button.btn.ic{display:inline-flex;align-items:center;justify-content:center;gap:
 .lm .lm-run{--k:#e0a100;background:var(--k)}.lm .lm-bad{--k:#d93025;background:var(--k)}.lm .lm-camisa{--k:#5f7f9c}.lm .lm-folhelho{--k:#94663a}.lm .lm-conc{--k:#2e8b57;background:var(--k)}
 .lm .lm-arm{--k:#2a9df4;background:repeating-linear-gradient(var(--k) 0 1px,transparent 1px 4px)}.lm .lm-arm.inst{--k:#2e8b57}
 .lm-et{white-space:normal;color:var(--muted);font-size:12px;margin-left:4px}
-/* ---------- celular (js/celular.js) ---------- */
-.fil-bt{display:none}
-.fil-f{border:0;padding:16px;background:var(--card);color:var(--ink);width:100%;max-width:none;margin:auto 0 0;border-radius:16px 16px 0 0;box-shadow:0 -6px 24px rgba(0,0,0,.2)}.fil-f::backdrop{background:rgba(0,0,0,.18)}
-.fil-f .filters{border:0;padding:0;margin:0;flex-direction:column;align-items:stretch}.fil-f .seg-group{display:flex}.fil-f .seg-group button{flex:1 1 auto;min-height:44px}.fil-f .filters>span{flex-wrap:wrap}.fil-f .filters>span .seg-group{flex:1 0 100%}
-.fil-r{display:flex;gap:10px;margin-top:16px;padding-bottom:env(safe-area-inset-bottom)}.fil-r .btn{flex:1;min-height:44px}
-@media (max-width:700px){.fil-bt:not([hidden]){display:inline-flex;align-items:center;gap:8px;position:fixed;z-index:45;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));max-width:80vw;min-height:44px;padding:0 18px 0 14px;border:0;border-radius:22px;background:var(--brand);color:var(--brand-ink);font:inherit;font-size:14px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.28)}
-  .fil-bt span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fil-bt svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round}}
-@media print{.fil-bt.fil-bt{display:none}}
+/* ---------- celular: o comum está em controles/css/celular.css; aqui, só o desenho destas tabelas ---------- */
 @media (max-width:640px){
-  /* tabela larga vira cartões: título, depois nome da coluna e valor em duas colunas */
-  .cart.cart,.cart tbody{display:block}.cart thead{display:none}
-  .cart tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 12px;padding:12px 2px;border-bottom:1px solid var(--line)}
-  .cart td,.cart td.num{display:block;border:0;padding:0;text-align:left;white-space:normal;font-size:13px;min-width:0}
-  .cart td[data-l]::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted);margin-bottom:1px}.cart td[data-l=""]{grid-column:1/-1}.cart td.vz{display:none}
-  .cart td.ct{grid-column:1/-1;order:-1;font-size:15px;font-weight:600}.cart td[colspan]{grid-column:1/-1}
   #t-blocos td.ct{grid-column:1;order:-2}#t-blocos td:nth-child(9){order:-1;justify-self:end}#t-blocos td:nth-child(9)::before{content:none}
   #t-ataque td:last-child{grid-column:1/-1}
   /* lista de estacas: nome e situação, tipo e lugar, andamento; o resto está na ficha */
@@ -382,13 +369,6 @@ button.btn.ic{display:inline-flex;align-items:center;justify-content:center;gap:
   #t-estacas td:nth-child(2){order:1;font-size:15px}#t-estacas td:nth-child(5){order:2}#t-estacas td:nth-child(3){order:3}#t-estacas td:nth-child(1){order:4;color:var(--muted);text-align:right}#t-estacas td:nth-child(7){order:5;color:var(--muted)}#t-estacas td:nth-child(6){order:6}
   /* tabelas de comparar números continuam tabelas, mas cabem na tela */
   .t-av th,.t-av td,#t-semanas th,#t-semanas td{white-space:normal;padding:6px 4px;font-size:12px}.t-av .mini{display:block;margin:4px 0 0 auto}
-  .vx-tab.cart tr{display:flex;flex-wrap:wrap;gap:2px 14px;padding:8px 0}.vx-tab.cart td.ct{flex:1 0 100%;font-size:13px;font-weight:400}.vx-tab.cart td[data-l]{font-size:12px;color:var(--muted);padding-left:16px}.vx-tab.cart td[data-l]~td[data-l]{padding-left:0}.vx-tab.cart td[data-l]::before{content:none}
+  #dlg-b .vx-tab.cart tr{display:flex;flex-wrap:wrap;gap:2px 14px;padding:8px 0}#dlg-b .vx-tab.cart td.ct{flex:1 0 100%;font-size:13px;font-weight:400}#dlg-b .vx-tab.cart td[data-l]{font-size:12px;color:var(--muted);padding-left:16px}#dlg-b .vx-tab.cart td[data-l]~td[data-l]{padding-left:0}#dlg-b .vx-tab.cart td[data-l]::before{content:none}
   .vx-tab.junta th,.vx-tab.junta td{padding:8px 5px}.t-hist td{white-space:normal}
 }
-/* barra de rolagem fina, sem setas, que só aparece ao rolar ou com o mouse em cima (no celular o aparelho já faz assim) */
-@media (pointer:fine){@supports selector(::-webkit-scrollbar){
-  html,.scroll,dialog,textarea{scrollbar-width:auto;scrollbar-color:auto}
-  ::-webkit-scrollbar{width:12px;height:12px}::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}::-webkit-scrollbar-button{display:none}
-  ::-webkit-scrollbar-thumb{border:3px solid transparent;border-radius:8px;background:transparent content-box}
-  .rolando::-webkit-scrollbar-thumb{background-color:color-mix(in srgb,var(--muted) 60%,transparent)}::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{background-color:var(--muted)}
-}}

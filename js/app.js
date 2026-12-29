@@ -468,7 +468,7 @@ function renderFonte(){
   const txt = [quando ? `Última atualização: ${quando.toLocaleDateString("pt-BR")} às ${quando.toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"})}` : "",
     FBD.temCadastro ? "" : "Cadastro original (nada publicado no Firebase)",
     `${S.estacas.length} estacas`, `${S.apontamentos.length} apontamentos`].filter(Boolean).join(" · ");
-  $("#fonte").textContent = txt;
+  $("#fonte").innerHTML = `<span class="h-larga">${esc(txt)}</span><span class="h-curta">${quando ? `Atualizado ${quando.toLocaleString("pt-BR", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"}).replace(",", "")}` : `${S.estacas.length} estacas`}</span>`;
 }
 // tema claro/escuro: a mesma preferência do Controle de Dragagem (mesma chave, mesmo endereço)
 $("#btnTema").onclick = () => {

@@ -79,8 +79,8 @@
 .a-k{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.apo .a-k button{height:52px;border:0;border-radius:10px;background:var(--card);font-size:23px;font-weight:600;box-shadow:0 1px 1px rgba(0,0,0,.2)}.apo .a-k button:active{background:var(--chip)}
 .apo .a-k .a-go{grid-row:span 2;height:auto;background:var(--brand);color:var(--brand-ink);font-size:16px}
 /* aviso com Desfazer */
-#ap-to{position:fixed;z-index:98;left:12px;right:12px;bottom:calc(14px + env(safe-area-inset-bottom));margin:auto;max-width:560px;background:var(--ink);color:var(--card);border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px}
-body:has(#ap-to:not([hidden],.a-d)) .toast{bottom:92px}
+#ap-to{position:fixed;z-index:98;left:12px;right:12px;bottom:calc(14px + var(--pe,0px) + env(safe-area-inset-bottom));margin:auto;max-width:560px;background:var(--ink);color:var(--card);border-radius:12px;padding:8px 8px 8px 16px;display:flex;align-items:center;gap:10px}
+body:has(#ap-to:not([hidden],.a-d)) .toast{bottom:calc(92px + var(--pe,0px))}
 #ap-to.a-d{position:absolute;top:76px;bottom:auto}#ap-to span{flex:1;font-size:15px}#ap-to button{min-height:44px;border:0;background:none;font-weight:700;text-decoration:underline;padding:0 12px}
 #ap-m form{padding:16px}#ap-m h2{margin:0 0 6px;font-size:22px}#ap-m p{margin:0 0 10px;font-size:15px;color:var(--muted)}#ap-m .a-l{margin:12px 0 0}#ap-m .a-b{flex:1 1 140px}
 @media (max-width:640px){.a-f{width:100vw;margin:0;border:0;border-radius:0}.a-f[open]{height:100vh;height:100dvh}#ap-m{margin:12px auto auto}.a-c{padding-inline:12px}}
