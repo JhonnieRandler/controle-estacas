@@ -2618,7 +2618,6 @@ $("#b-relatorio").onclick = abrirRelatorio;
 // abrir direto no modo relatório: avanco_estacas.html#relatorio
 setTimeout(()=>{ if (location.hash==="#relatorio") abrirRelatorio(); }, 0);
 $("#rel-fechar").onclick = fecharRelatorio;
-$("#rel-imprimir").onclick = () => window.print();
 window.addEventListener("resize", escalarRelatorio);
 document.addEventListener("keydown", ev=>{ if (ev.key==="Escape" && !$("#rel").hidden && !$("#dlg").open) fecharRelatorio(); });
 // filtros do relatório = filtros do painel (mudar um muda o outro)

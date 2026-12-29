@@ -26,32 +26,32 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.29d",
-  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.29d",
-  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.29d",
-  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.29d",
-  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.29d",
-  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.29d",
-  "../controles/js/relatorio.js":"../controles/js/relatorio.js?v=2026.12.29d",
-  "../controles/js/celular.js":"../controles/js/celular.js?v=2026.12.29d",
-  "../controles/js/imprimir.js":"../controles/js/imprimir.js?v=2026.12.29d",
-  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.29d",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.29d"}}</script>
+  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.29e",
+  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.29e",
+  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.29e",
+  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.29e",
+  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.29e",
+  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.29e",
+  "../controles/js/relatorio.js":"../controles/js/relatorio.js?v=2026.12.29e",
+  "../controles/js/celular.js":"../controles/js/celular.js?v=2026.12.29e",
+  "../controles/js/imprimir.js":"../controles/js/imprimir.js?v=2026.12.29e",
+  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.29e",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.29e"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.29d">
-<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.29d">
-<link rel="stylesheet" href="css/app.css?v=2026.12.29d">
-<link rel="stylesheet" href="css/lancar.css?v=2026.12.29d">
-<link rel="stylesheet" href="../controles/css/celular.css?v=2026.12.29d">
+<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.29e">
+<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.29e">
+<link rel="stylesheet" href="css/app.css?v=2026.12.29e">
+<link rel="stylesheet" href="css/lancar.css?v=2026.12.29e">
+<link rel="stylesheet" href="../controles/css/celular.css?v=2026.12.29e">
 </head>
 <!-- Página única. Painel e relatório são públicos; com login (coleção acessos, a mesma dos outros controles):
      Produção lança o que estiver marcado (estacas, armação, concretagem); Gestão vê também o planejamento e a tendência; o administrador edita tudo.
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="../controles/js/esqueleto.js?v=2026.12.29d"></script>
-<script src="js/esqueleto.js?v=2026.12.29d"></script>
+<script src="../controles/js/esqueleto.js?v=2026.12.29e"></script>
+<script src="js/esqueleto.js?v=2026.12.29e"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -308,7 +308,7 @@
     <label id="rel-ver-l" hidden>Versão <select id="rel-ver"><option value="cron">Com cronograma</option><option value="geral">Geral (sem cronograma)</option></select></label>
     <label><input type="checkbox" id="rel-fundo"> Cais ao fundo</label>
     </div>
-    <div class="rel-ac"><button class="btn rel-copia" aria-live="polite" title="Copia só os blocos, sem cabeçalho e sem fundo, para colar numa apresentação"><span class="rel-longo">Copiar imagem</span><span class="rel-curto">Copiar</span></button><button class="btn rel-png" id="rel-png"><span class="rel-longo">Baixar imagem (PNG)</span><span class="rel-curto">Imagem</span></button><button class="btn" id="rel-imprimir"><span class="rel-longo">Imprimir / PDF</span><span class="rel-curto">PDF</span></button><button class="btn primary rel-x" id="rel-fechar">Fechar<span class="rel-longo"> (Esc)</span></button></div>
+    <div class="rel-ac"><button class="btn rel-copia" aria-live="polite" title="Copia só os blocos, sem cabeçalho e sem fundo, para colar numa apresentação"><span class="rel-longo">Copiar imagem</span><span class="rel-curto">Copiar</span></button><button class="btn rel-png" id="rel-png"><span class="rel-longo">Baixar imagem (PNG)</span><span class="rel-curto">Imagem</span></button><button class="btn rel-pdf"><span class="rel-longo">Baixar PDF</span><span class="rel-curto">PDF</span></button><button class="btn primary rel-x" id="rel-fechar">Fechar<span class="rel-longo"> (Esc)</span></button></div>
   </div>
   <div class="rel-palco" id="rel-palco"><div class="rel-folha" id="rel-folha"></div></div>
 </div>
@@ -337,6 +337,6 @@
 </form></dialog>
 <div id="ap-to" class="apo" role="status" hidden><span></span><button type="button">Desfazer</button></div>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.29d"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.29e"></script>
 </body>
 </html>
