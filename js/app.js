@@ -1497,8 +1497,11 @@ const VX = {
       <div class="lm">${this.legendaMini(minis)}</div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Toque numa estaca para abrir a vista dela · arraste para girar · role ou use dois dedos para aproximar · estacas encurtadas e espessura do bloco ilustrativa (cotas reais na tabela de cada estaca).</div>
       <ol class="bl-et">${ETAPAS_BLOCO.map(x=>`<li class="${b.datas[x.id] ? "ok" : ""}"><b>${x.auto ? "Cura do bloco" : esc(x.nome)}</b><span>${x.auto ? curaBloco(b) : etapaBloco(b, x.id)}</span></li>`).join("")}</ol>
-      <div style="overflow:auto;margin-top:10px"><table class="vx-tab"><thead><tr><th>Estaca</th><th>Situação</th><th>Término</th><th>Cura</th></tr></thead><tbody>
-        ${es.map(e=>{ const s = C.statusEst[e.id]; return `<tr tabindex="0" class="click" data-id="${esc(e.id)}"><td><b>${esc(e.estaca)}</b></td><td>${pillE(s)}<small class="lm-et">${this.etapaMini(minis.get(e.id))}</small></td><td>${s.dataFim ? fmtData(s.dataFim) : "–"}</td><td>${s.curaFim ? (s.curado ? "concluída em " : "até ") + fmtData(s.curaFim) : "–"}</td></tr>`; }).join("")}
+      <div style="overflow:auto;margin-top:10px"><table class="vx-tab junta"><thead><tr><th>Estaca</th><th>Situação</th><th>Término</th><th>Cura</th></tr></thead><tbody>
+        ${es.map(e=>{ const s = C.statusEst[e.id], d = x=>fmtData(x).replace("/20", "/"), et = this.etapaMini(minis.get(e.id));
+          // sem término ainda: a linha inteira conta em que pé está, em vez de tracinhos
+          return `<tr tabindex="0" class="click" data-id="${esc(e.id)}"><td><b>${esc(e.estaca)}</b></td>${s.dataFim ? `<td>${pillE(s)}</td><td>${d(s.dataFim)}</td><td>${s.curaFim ? (s.curado ? "✓ " : "até ") + d(s.curaFim) : "–"}</td>`
+            : `<td colspan="3">${pillE(s)}${s.intAtiva || et ? ` <span class="lm-et">${[s.intAtiva && "Desde " + d(s.intAtiva.data), et].filter(Boolean).join(". ")}</span>` : ""}</td>`}</tr>`; }).join("")}
       </tbody></table></div>`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#dlg-b").querySelectorAll("tr.click[data-id]").forEach(tr=>tr.onclick = () => this.abrir(tr.dataset.id));

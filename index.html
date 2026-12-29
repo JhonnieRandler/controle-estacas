@@ -26,27 +26,27 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.28m",
-  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.28m",
-  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.28m",
-  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.28m",
-  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.28m",
-  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.28m",
-  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.28m",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.28m"}}</script>
+  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.28n",
+  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.28n",
+  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.28n",
+  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.28n",
+  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.28n",
+  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.28n",
+  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.28n",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.28n"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.28m">
-<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.28m">
-<link rel="stylesheet" href="css/app.css?v=2026.12.28m">
-<link rel="stylesheet" href="css/lancar.css?v=2026.12.28m">
+<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.28n">
+<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.28n">
+<link rel="stylesheet" href="css/app.css?v=2026.12.28n">
+<link rel="stylesheet" href="css/lancar.css?v=2026.12.28n">
 </head>
 <!-- Página única. Painel e relatório são públicos; com login (coleção acessos, a mesma dos outros controles):
      Produção lança o que estiver marcado (estacas, armação, concretagem); Gestão vê também o planejamento e a tendência; o administrador edita tudo.
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.28m"></script>
+<script src="js/esqueleto.js?v=2026.12.28n"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -320,6 +320,9 @@
   <div class="a-kp" id="ap-kp" hidden><div class="a-rc" id="ap-rc"></div><div class="a-k" id="ap-k"></div></div>
   <div class="a-r" id="ap-rod"><button type="button" class="a-b" id="ap-sv"></button><button type="button" class="a-b a-p" id="ap-sp"></button></div>
 </dialog>
+<!-- filtros no celular (js/celular.js) -->
+<button type="button" class="fil-bt" id="fil-bt" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span id="fil-n">Filtros</span></button>
+<dialog class="fil-f" id="fil-f" aria-label="Filtros"><div id="fil-c"></div><div class="fil-r"><button type="button" class="btn sec" id="fil-limpa">Limpar</button><button type="button" class="btn" id="fil-ok">Pronto</button></div></dialog>
 <!-- tramos de armação (js/tramos.js) -->
 <dialog id="ar-f" class="apo a-f" aria-labelledby="ar-t">
   <div class="a-t"><h2 id="ar-t"></h2><button type="button" class="a-x" id="ar-x" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
@@ -334,6 +337,6 @@
 </form></dialog>
 <div id="ap-to" class="apo" role="status" hidden><span></span><button type="button">Desfazer</button></div>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.28m"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.28n"></script>
 </body>
 </html>
