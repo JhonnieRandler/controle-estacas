@@ -10,7 +10,6 @@
       e passa a receber ao vivo o que os outros lançarem.
    O modo só decide o que aparece: as regras do Firestore recusam no servidor qualquer leitura ou gravação
    sem o papel certo, mesmo que alguém altere a página. */
-import { ligarAnalytics } from "../../controles/firebase/firebase-init.js";
 import { lerSessao, script, carregarXLSX, carregar3D } from "../../controles/js/sessao.js";
 import "../../controles/js/teclado.js";
 import { celular } from "../../controles/js/celular.js";
@@ -74,7 +73,6 @@ async function iniciar() {
 
   carregar3D().catch((e) => console.warn(e));                // adianta a vista 3D, com a página já aberta
   montarConta(ses);
-  ligarAnalytics().catch(() => {});
 }
 
 iniciar().catch((e) => {
