@@ -45,7 +45,7 @@ js/iniciar.js         carregador: login, modo de acesso, dados do Firebase ao vi
 js/app.js             lógica do app (cálculos, planta, 3D, simulação, relatório, exportação)
 js/lancar.js          apontamentos: aba, formulário de lançamento, bloco da ficha e "Colar mensagem"
 js/tramos.js          armação: aba e janela dos tramos montados (com comprimento real)
-../controles/js/celular.js  uso no celular (comum aos controles): abas embaixo, filtros, cartões, rolagem; aqui só se diz quais tabelas
+../controles/js/celular.js  uso no celular (comum aos controles): abas embaixo, filtros, cartões; aqui só se diz quais tabelas
 js/dados/cadastro.js  cadastro original das estacas (usado só enquanto o Firebase não tem cadastro)
 firebase/
   estacas.js          dados deste controle: leitura ao vivo e gravação só do que mudou
