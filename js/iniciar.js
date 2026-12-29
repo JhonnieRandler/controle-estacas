@@ -12,6 +12,7 @@
    sem o papel certo, mesmo que alguém altere a página. */
 import { lerSessao, script, carregarXLSX, carregar3D } from "../../controles/js/sessao.js";
 import "../../controles/js/teclado.js";
+import "../../controles/js/relatorio.js";
 import { celular } from "../../controles/js/celular.js";
 import { ligarGestos } from "../../controles/js/gestos.js";
 import { montar as montarConta } from "../../controles/js/conta.js";

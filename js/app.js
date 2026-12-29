@@ -2525,7 +2525,7 @@ function desenharRelatorio(hj){
     <div class="rf-faixa"></div>
     <div class="rf-corpo">
       <div class="rf-esq">
-        <div class="rf-card rf-planta"><div class="rf-card-t"><h3>Planta de estaqueamento</h3><span class="rf-chip">${esc(recorte)}</span></div>
+        <div class="rf-card rf-planta"><div class="rf-card-t"><h3>Planta de estaqueamento</h3><span class="rf-chip">Posição em ${fmtData(hj).slice(0, 5)} · ${esc(recorte)}</span></div>
           ${planta || '<div class="rf-vazio">Nenhuma estaca no recorte</div>'}
           <div class="rf-leg"><span><i style="background:#c5ccd6"></i>Não iniciada</span><span><i style="background:#f0b400"></i>Em execução</span><span><i style="background:#2e8b57"></i>Concretada</span>
             <span><i class="anel" style="border-color:#3b7dd8"></i>Raiz Ø410</span><span><i class="anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="anel" style="border-color:#6b4fbb"></i>Ø1219</span>
@@ -2607,6 +2607,7 @@ function producaoPeriodo(ids, ini, fim){
   return {metros, metrosProj, volume, volumeProj, dias: dias.size};
 }
 function escalarRelatorio(){
+  $("#rel-png").dataset.arquivo = `relatorio_estacas_${hoje()}`;   // a imagem é gerada em controles/js/relatorio.js
   const palco = $("#rel-palco"), f = $("#rel-folha"); if (!palco || $("#rel").hidden) return;
   const s = Math.min((palco.clientWidth - 24)/1600, (palco.clientHeight - 24)/900);
   f.style.transform = `translate(-50%, -50%) scale(${Math.max(0.2, s)})`;
@@ -2626,22 +2627,6 @@ $("#rel-area").onchange = ev => { relSeg("p-area", ev.target.value); renderPaine
 $("#rel-disc").onchange = ev => { relSeg("p-disc", ev.target.value); renderPainel(); renderRelatorio(); };
 $("#rel-seg").onchange = ev => { const v = ev.target.value.split(",");
   document.querySelectorAll("#p-seg button").forEach(b=>b.classList.toggle("on", v.includes(b.dataset.v))); renderPainel(); renderRelatorio(); };
-// imagem PNG da folha (html2canvas, baixado na primeira vez)
-function carregarScript(src){ return new Promise((ok, erro)=>{
-  const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = erro; document.head.appendChild(s); }); }
-$("#rel-png").onclick = async () => {
-  const b = $("#rel-png"), rotulo = b.innerHTML; b.disabled = true; b.textContent = "Gerando…";
-  try {
-    if (typeof html2canvas==="undefined") await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
-    const c = $("#rel-folha").cloneNode(true); c.removeAttribute("id");
-    c.style.cssText = "position:fixed;left:0;top:0;transform:none;z-index:-1;box-shadow:none";
-    document.body.appendChild(c);
-    const canvas = await html2canvas(c, {scale: 2, backgroundColor: "#f5f7fa", logging: false});
-    c.remove();
-    canvas.toBlob(bl=>download(`relatorio_estacas_${hoje()}.png`, bl), "image/png");
-  } catch(err){ alert("Não foi possível gerar a imagem (é preciso internet na primeira vez). Use Imprimir / PDF ou uma captura de tela."); }
-  b.disabled = false; b.innerHTML = rotulo;
-};
 
 render();
 if (!PLANO_ATAQUE_SEED) $("#sim-restaurar").style.display = "none";
