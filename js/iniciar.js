@@ -13,6 +13,7 @@
 import { lerSessao, script, carregarXLSX, carregar3D } from "../../controles/js/sessao.js";
 import "../../controles/js/teclado.js";
 import "../../controles/js/relatorio.js";
+import { ligarPdf } from "../../controles/js/imprimir.js";
 import { celular } from "../../controles/js/celular.js";
 import { ligarGestos } from "../../controles/js/gestos.js";
 import { montar as montarConta } from "../../controles/js/conta.js";
@@ -55,6 +56,7 @@ async function iniciar() {
   await script(comV("js/app.js"));
   await script(comV("js/lancar.js"));
   await script(comV("js/tramos.js"));
+  ligarPdf({ titulo: "Controle de Estacas · Painel", ao: "#b-relatorio", tela: "#tab-painel", antes: () => window.enquadrarPlanta(false) });   // a planta segue a largura da folha
   celular({ abas: ["painel", "arm", "estacas", "lanc"], tabelas: { "#t-estacas": null, "#t-blocos": 0, "#t-ensaios": 0, "#t-itens": 2, "#t-ataque": 0, "#eq-lista": 0, "#dlg-b table.vx-tab:not(.junta)": 0 } });
   { const c = document.getElementById("carregando"); c.classList.add("sai"); setTimeout(() => (c.hidden = true), 400); }   // esmaece sobre a página que entra
   document.body.classList.add("pronto");          // a página entra com um fade, como na dragagem

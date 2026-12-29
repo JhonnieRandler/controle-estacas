@@ -57,6 +57,7 @@ button.btn.danger{background:var(--card);color:var(--bad);border-color:var(--bad
 .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media (max-width:1000px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:640px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+html.imprimindo-tela .kpis{grid-template-columns:repeat(4,minmax(0,1fr))}
 .kpi .l{color:var(--muted);font-size:12px}
 .two{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}
 @media (max-width:900px){.two{grid-template-columns:1fr}}
@@ -226,7 +227,7 @@ button.btn.danger{background:var(--card);color:var(--bad);border-color:var(--bad
 .rf-vazio{color:#8a96a3;padding:20px;text-align:center}
 @media print{
   @page{size:1600px 900px;margin:0}
-  body>*:not(#rel){display:none !important}
+  html:not(.imprimindo-tela) body>*:not(#rel){display:none !important}
   html,body{background:#fff;overflow:visible !important}
   .rel{position:static;background:none;display:block}
   .rel-bar{display:none}
