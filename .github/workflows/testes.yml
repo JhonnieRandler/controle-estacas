@@ -29,3 +29,4 @@ jobs:
         run: |
           node ferramentas/testar_avanco.mjs
           node ferramentas/testar_gravacao.mjs
+          node ferramentas/testar_lancar.mjs

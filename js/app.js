@@ -65,8 +65,6 @@ const NOME_ATIV_RAIZ = {EXEC:"Perfuração, armadura e injeção das estacas", C
   ARR:"Arrasamento e ensaios", FORMA:"Aplicação da forma do bloco", ARMCONC:"Armadura e concretagem do bloco", CURA_BLOCO:"Cura do concreto do bloco"};
 // Diâmetro do pino/trecho no folhelho (mm) por diâmetro da camisa — usado no 3D
 const DIAM_PINO = {410:350, 1016:900, 1219:1100};
-// o teclado decimal do iPhone não tem o sinal de menos
-const TECLADO_COTA = /iP(hone|ad|od)/.test(navigator.userAgent) ? "text" : "decimal";
 const SEED_VERSAO = 4;
 // Plano de ação (sequência de execução das estacas raiz por equipamento). Substituível pela aba Dados.
 const PLANO_SEED = null;           // planos ficam no Firebase (restritos a quem vê o cronograma)
@@ -88,7 +86,7 @@ const fmt = (v, d = 2) => v == null || !Number.isFinite(v) ? "–" : v.toLocaleS
 // vai para innerHTML: o texto vem do banco e é tratado aqui
 const fmtData = s => s ? esc(String(s).split("-").reverse().join("/")) : "";
 const hoje = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
-function toast(msg){ const t=$("#toast"); (document.querySelector("dialog[open]") || document.body).append(t); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2400); }
+function toast(msg){ const t=$("#toast"); ([...document.querySelectorAll("dialog[open]")].pop() || document.body).append(t); t.textContent=msg; t.classList.add("on"); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove("on"),2400); }
 function download(name, blob){ const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},500); }
 function minutos(hi, hf){
   if(!hi || !hf) return null;
@@ -336,14 +334,41 @@ function interferenciasDe(id, aps){
   }).sort((a, b)=>a.data.localeCompare(b.data));
 }
 const COR_INTERF = "#d93025";
-/** Apontamentos de UMA estaca na ordem em que aconteceram. Sem horário, entra depois dos da mesma etapa lançados antes
+/** Apontamentos de UMA estaca na ordem em que aconteceram: por dia e, no mesmo dia, pela sequência das etapas (a cota de
+    uma etapa parte da anterior). Sem horário, entra depois dos da mesma etapa lançados antes
     dele no dia; a conclusão sem horário fecha o dia da etapa (senão anularia o trabalho da manhã). */
+const ordemEt = k => String([...ETAPAS.RAIZ, ...ETAPAS.METALICA].findIndex(t=>t.id===k) + 1).padStart(2, "0");
 function emOrdem(aps){
   const chave = a => {
     const antes = a.hi ? [] : aps.filter(x=>x.hi && x.etapa===a.etapa && x.data===a.data && (a.concluida || (x.criadoEm||"") < (a.criadoEm||"")));
-    return [a.data, a.hi || antes.map(x=>x.hi).sort().pop() || "", a.hi ? 0 : a.concluida ? 2 : 1, a.criadoEm||""].join("|");
+    return [a.data, ordemEt(a.etapa), a.hi || antes.map(x=>x.hi).sort().pop() || "", a.hi ? 0 : a.concluida ? 2 : 1, a.criadoEm||""].join("|");
   };
   return aps.map(a=>[chave(a), a]).sort((x, y)=>x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0).map(x=>x[1]);
+}
+// metros, horas e produtividade de cada apontamento de uma estaca (aps já em ordem)
+function contasEstaca(e, aps){
+  const ets = etapasDe(e), res = {};
+  const ultimaCota = {}, jaConcluida = {};
+  for (const a of aps){
+    const et = ets.find(t=>t.id===a.etapa);
+    const dur = minutos(a.hi, a.hf);
+    // apontamento lançado depois que a etapa já foi concluída: não conta (nem metros, nem volume, nem horas)
+    if (jaConcluida[a.etapa]){ res[a.id] = {invalido:true, cotaIni:null, metros:null, horas:null, prod:null, prodVol:null}; continue; }
+    if (a.concluida) jaConcluida[a.etapa] = true;
+    let cotaIni = null, metros = null;
+    if (et && et.medida==="cota" && a.cota!=null){
+      if (a.cotaIni!=null) cotaIni = a.cotaIni;
+      else if (ultimaCota[et.id]!=null) cotaIni = ultimaCota[et.id];
+      else if (et.ref==="arrasamento") cotaIni = e.cota_arrasamento_m;
+      else cotaIni = ultimaCota[ets[0].id] ?? e.cota_pe_camisa_m;
+      metros = cotaIni!=null ? +(cotaIni - a.cota).toFixed(2) : null;
+      ultimaCota[et.id] = a.cota;
+    }
+    const horas = dur!=null ? dur/60 : null;
+    res[a.id] = {cotaIni, metros, horas, prod: metros!=null && horas ? metros/horas : null,
+                 prodVol: a.volume!=null && horas ? a.volume/horas : null};
+  }
+  return res;
 }
 function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e atraso do plano)
   IDX = new Map(S.estacas.map(e=>[e.id,e]));
@@ -354,26 +379,7 @@ function calcular(ref = hoje()){   // ref: data de posição (cura dos blocos e 
   for (const e of S.estacas){
     const aps = emOrdem(porEstaca[e.id]||[]);
     const ets = etapasDe(e);
-    const ultimaCota = {}, jaConcluida = {};
-    for (const a of aps){
-      const et = ets.find(t=>t.id===a.etapa);
-      const dur = minutos(a.hi, a.hf);
-      // apontamento lançado depois que a etapa já foi concluída: não conta (nem metros, nem volume, nem horas)
-      if (jaConcluida[a.etapa]){ res[a.id] = {invalido:true, cotaIni:null, metros:null, horas:null, prod:null, prodVol:null}; continue; }
-      if (a.concluida) jaConcluida[a.etapa] = true;
-      let cotaIni = null, metros = null;
-      if (et && et.medida==="cota" && a.cota!=null){
-        if (a.cotaIni!=null) cotaIni = a.cotaIni;
-        else if (ultimaCota[et.id]!=null) cotaIni = ultimaCota[et.id];
-        else if (et.ref==="arrasamento") cotaIni = e.cota_arrasamento_m;
-        else cotaIni = ultimaCota[ets[0].id] ?? e.cota_pe_camisa_m;
-        metros = cotaIni!=null ? +(cotaIni - a.cota).toFixed(2) : null;
-        ultimaCota[et.id] = a.cota;
-      }
-      const horas = dur!=null ? dur/60 : null;
-      res[a.id] = {cotaIni, metros, horas, prod: metros!=null && horas ? metros/horas : null,
-                   prodVol: a.volume!=null && horas ? a.volume/horas : null};
-    }
+    Object.assign(res, contasEstaca(e, aps));
     const concl = new Set(aps.filter(a=>a.concluida).map(a=>a.etapa));
     const iniciadas = new Set(aps.map(a=>a.etapa));
     const nConcl = ets.filter(t=>concl.has(t.id)).length;
@@ -450,8 +456,7 @@ document.querySelectorAll(".plan-modo").forEach(g=>g.addEventListener("click", e
 /* ===================== RENDER ===================== */
 let C;
 // só a aba aberta é desenhada; as outras, quando a pessoa entra nelas (irAba chama render)
-// Apontamentos também usa renderPainel: a tabela de produtividade de lá sai do mesmo recorte
-const POR_ABA = {painel: [renderPainel], estacas: [renderEstacas, renderBlocos, renderEnsaios, renderItens], lanc: [renderPainel, renderLanc],
+const POR_ABA = {painel: [renderPainel], estacas: [renderEstacas, renderBlocos, renderEnsaios, renderItens], lanc: [()=>AP.lista()],
   dados: [renderDados], admin: [renderDados], arm: [renderArm], semana: [renderSemana], sim: [()=>renderSim()]};
 // linha de status no cabeçalho (como no Controle de Dragagem): última atualização e totais.
 // Última atualização = o último lançamento de campo: apontamento de estaca (lançado/editado), etapa de bloco ou prova de carga.
@@ -589,21 +594,6 @@ function renderPainel(){
     }
   }
   $("#prog-etapa").innerHTML = h || '<p class="muted">Nenhuma estaca no recorte.</p>';
-
-  const linhas = [];
-  for (const tipo of ["RAIZ","METALICA"]) for (const et of ETAPAS[tipo]){
-    if (!lista.some(e=>e.tipo===tipo)) continue;
-    const aps = apsF.filter(a=>a.etapa===et.id && !C.res[a.id]?.invalido);
-    if(!aps.length) { linhas.push({tipo, et, n:0}); continue; }
-    const concl = new Set(aps.filter(a=>a.concluida).map(a=>a.estacaId)).size;
-    const diasEt = new Set(aps.map(a=>a.data)).size;
-    linhas.push({tipo, et, n:aps.length, concl, diasEt, ...produtividade(aps, C.res)});
-  }
-  $("#produt").innerHTML = `<table><thead><tr><th>Tipo</th><th>Etapa</th><th class="num">Apont.</th><th class="num">Estacas concl.</th><th class="num" title="Só dos apontamentos com horário">Horas</th><th class="num">Metros</th><th class="num" title="Só dos apontamentos com horário">m/h</th><th class="num">Volume (m³)</th><th class="num" title="Só dos apontamentos com horário">m³/h</th><th class="num" title="Só das estacas com horário em todos os apontamentos da etapa">h/estaca</th><th class="num">Estacas/dia</th></tr></thead><tbody>${
-    linhas.map(l=>`<tr><td>${l.tipo==="RAIZ"?"Raiz":"Metálica"}</td><td>${l.et.nome}</td><td class="num">${l.n}${l.n && l.nHora < l.n ? `<br><span class="muted">${l.nHora} com horário</span>` : ""}</td>${
-      l.n ? `<td class="num">${l.concl}</td><td class="num">${fmt(l.horas,1)}</td><td class="num">${l.et.medida==="cota"?fmt(l.metros,1):"–"}</td><td class="num">${l.et.medida==="cota"&&l.mh!=null?fmt(l.mh,2):"–"}</td><td class="num">${l.et.medida==="volume"?fmt(l.vol,2):"–"}</td><td class="num">${l.et.medida==="volume"&&l.m3h!=null?fmt(l.m3h,2):"–"}</td><td class="num">${l.hEstaca!=null?fmt(l.hEstaca,1):"–"}</td><td class="num">${l.diasEt?fmt(l.concl/l.diasEt,2):"–"}</td>`
-      : `<td colspan="8" class="muted">sem apontamentos</td>`}</tr>`).join("")
-  }</tbody></table>`;
 
   renderMapa(ids, {area, disc, seg, tot, ok, run, intf});
   renderArmResumo(ids);
@@ -1141,41 +1131,6 @@ $("#t-itens").addEventListener("change", ev=>{
 $("#f-seg").addEventListener("input", ()=>{ renderEstacas(); renderBlocos(); renderEnsaios(); renderItens(); });
 $("#t-estacas").addEventListener("click", ev=>{ const tr = ev.target.closest("tr[data-id]"); if(tr) abrirEstaca(tr.dataset.id); });
 
-function nomeEtapa(id){ for(const t in ETAPAS){ const x = ETAPAS[t].find(e=>e.id===id); if(x) return x.nome; } return id; }
-function linhaApont(a, comEstaca){
-  const e = estacaPorId(a.estacaId), r = C.res[a.id] || {};
-  return `<tr><td>${fmtData(a.data)}</td>${comEstaca?`<td><b>${esc(e?e.estaca:"?")}</b> <span class="muted">${esc(e?nomeSegmento(e.segmento):"")}</span></td>`:""}<td>${esc(nomeEtapa(a.etapa))}${r.invalido?'<br><span class="ap-inv">após a conclusão da etapa – não contabilizado</span>':""}</td>
-    <td>${esc(a.hi||"")}–${esc(a.hf||"")}</td><td class="num">${fmt(r.horas,2)}</td><td class="num">${fmt(r.cotaIni)}</td><td class="num">${fmt(a.cota)}</td><td class="num">${fmt(r.metros)}</td>
-    <td class="num">${fmt(r.prod)}</td><td class="num">${fmt(a.volume)}</td><td>${esc(nomeEquip(a))}</td><td>${esc(a.equipe||"")}</td><td>${a.concluida?"✔":""}</td>
-    <td style="white-space:normal;min-width:140px">${esc(a.obs||"")}</td>
-    <td>${podeEt(a.etapa) ? `<button class="btn sec sm" data-edit="${esc(a.id)}">Editar</button> <button class="btn danger sm" data-del="${esc(a.id)}">Excluir</button>` : ""}</td></tr>`;
-}
-const MAX_LINHAS = 300;                       // a tabela inteira trava a busca quando há milhares de apontamentos
-const cabApont = comEstaca => `<thead><tr><th>Data</th>${comEstaca?"<th>Estaca</th>":""}<th>Etapa</th><th>Horário</th><th class="num">Horas</th><th class="num">Cota ini.</th><th class="num">Cota fim</th><th class="num">Metros</th><th class="num">m/h</th><th class="num">Vol. m³</th><th>Equipamento</th><th>Equipe</th><th>Concl.</th><th>Obs.</th><th></th></tr></thead>`;
-
-function renderLanc(){
-  const de = $("#l-de").value, ate = $("#l-ate").value, q = $("#l-busca").value.trim().toLowerCase();
-  const lista = S.apontamentos.filter(a=>{
-    const e = estacaPorId(a.estacaId);
-    return (!de || a.data>=de) && (!ate || a.data<=ate) && (!q || [e?.estaca, e?.segmento, nomeEquip(a), a.equipe, a.obs, nomeEtapa(a.etapa)].join(" ").toLowerCase().includes(q));
-  }).sort((x,y)=>(y.data+(y.hi||"")).localeCompare(x.data+(x.hi||"")));
-  $("#l-count").textContent = `${lista.length} apontamentos` + (lista.length > MAX_LINHAS ? ` · mostrando os ${MAX_LINHAS} mais recentes; use a busca ou as datas para ver os outros` : "");
-  $("#t-lanc").innerHTML = cabApont(true) + `<tbody>${lista.slice(0, MAX_LINHAS).map(a=>linhaApont(a,true)).join("") || '<tr><td colspan="15" class="muted">Nenhum apontamento. Toque numa estaca da planta ou da aba Estacas para lançar.</td></tr>'}</tbody>`;
-}
-["#l-de","#l-ate","#l-busca"].forEach(s=>$(s).addEventListener("input", renderLanc));
-document.addEventListener("click", ev=>{
-  const ed = ev.target.closest("[data-edit]"), dl = ev.target.closest("[data-del]");
-  if (ed){ const a = S.apontamentos.find(x=>x.id===ed.dataset.edit); if(a) abrirFicha(a.estacaId, a); }
-  if (dl){
-    const a = S.apontamentos.find(x=>x.id===dl.dataset.del); if(!a) return;
-    const e = estacaPorId(a.estacaId);
-    if (confirm(`Excluir o apontamento de ${e?e.estaca:""} – ${nomeEtapa(a.etapa)} em ${fmtData(a.data)}?`)){
-      S.apontamentos = S.apontamentos.filter(x=>x.id!==a.id); salvar(); render();
-      if ($("#dlg").open && e) abrirFicha(e.id); toast("Apontamento excluído");
-    }
-  }
-});
-
 /* ===================== PROGRAMAÇÃO SEMANAL ===================== */
 const isoDe = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const somaDias = (iso, n) => { const d = new Date(iso+"T12:00"); d.setDate(d.getDate()+n); return isoDe(d); };
@@ -1307,50 +1262,15 @@ async function mostrarHistorico(id){
     S.apontamentos.push(a); salvar(); render(); abrirFicha(id); toast("Apontamento restaurado");
   });
 }
-function abrirFicha(id, editar, lancar){
+function abrirFicha(id){
   if (!INTERNO){ VX.abrir(id); return; }   // público: só a vista explodida
   C = calcular();
   const e = estacaPorId(id); if(!e) return;
   const s = C.statusEst[id];
-  const aps = emOrdem(S.apontamentos.filter(a=>a.estacaId===id));
-  const ets = etapasDe(e);
-  // etapas já concluídas (por outro apontamento que não o que está sendo editado) ficam bloqueadas
-  const conclPor = {};
-  aps.forEach(x=>{ if (x.concluida && !conclPor[x.etapa]) conclPor[x.etapa] = x; });
-  // bloqueada: já existe apontamento de conclusão; só é liberada ao editar um apontamento válido da própria etapa
-  const bloqueada = t => !!conclPor[t] && !(editar && editar.etapa===t && !C.res[editar.id]?.invalido);
-  const livres = ets.filter(t=>!bloqueada(t.id) && podeEt(t.id));
-  const a = editar || {data: hoje(), etapa: (livres.find(t=>t.id===s.proxEtapa?.id) || livres[0] || ets[0]).id};
-  const tipoE = e.tipo==="RAIZ" ? "RAIZ" : "METALICA";
-  const ultimoEquip = [...S.apontamentos].reverse().find(x=>x.etapa===a.etapa && S.equipamentos[x.equipamentoId] && S.equipamentos[x.equipamentoId].ativo!==false && (S.estacas.find(y=>y.id===x.estacaId)?.tipo==="RAIZ") === (tipoE==="RAIZ"));
-  // lista por ID: equipamentos ativos do tipo da estaca; o do próprio apontamento entra mesmo se inativo,
-  // e um nome antigo digitado (sem cadastro) aparece como "txt:<nome>" para não se perder ao editar
-  const eqAtual = editar ? (a.equipamentoId || (a.equipamento ? "txt:" + a.equipamento : "")) : ultimoEquip?.equipamentoId || "";
-  const eqOpts = Object.entries(S.equipamentos).filter(([id, q])=>id===eqAtual || (q.ativo!==false && (!q.tipo || q.tipo===tipoE)))
-    .map(([id, q])=>[id, q.nome]).sort((x, y)=>x[1].localeCompare(y[1], "pt-BR", {numeric: true}));
-  if (eqAtual.startsWith("txt:")) eqOpts.push([eqAtual, eqAtual.slice(4) + " (sem cadastro)"]);
   $("#dlg-t").innerHTML = `${esc(e.estaca)} <span class="muted" style="font-weight:400">· ${tipoNome(e)} · Segmento ${esc(nomeSegmento(e.segmento))} · ${esc(e.bloco_eixo)}</span>`;
   const sp = (l,v) => `<div><span>${l}</span>${v}</div>`;
-  const semForm = !CONCRETA || (editar ? !podeEt(editar.etapa) : !livres.length);
   $("#dlg-b").innerHTML = `
     <div style="text-align:right;margin:-4px 0 8px"><button type="button" class="btn sec sm" id="ficha-vx">Vista explodida 3D</button></div>
-    <div class="specs">
-      ${sp("Coordenadas E / S", `${fmt(e.coord_E,2)} / ${fmt(e.coord_S,2)}`)}
-      ${sp("Cota de arrasamento", `EL. ${fmt(e.cota_arrasamento_m)} m`)}
-      ${sp("Pé da camisa (projeto)", `EL. ${fmt(e.cota_pe_camisa_m)} m`)}
-      ${sp("Pé do pino (projeto)", `EL. ${fmt(e.cota_pe_pino_m)} m`)}
-      ${sp("Comprimento camisa", `${fmt(e.comp_camisa_m)} m`)}
-      ${sp(e.tipo==="RAIZ"?"Trecho no folhelho Ø350":"Comprimento do pino", `${fmt(e.tipo==="RAIZ"?e.comp_trecho_folhelho_m:e.comp_pino_m)} m`)}
-      ${sp(e.tipo==="RAIZ"?"Volume argamassa":"Volume concreto (estaca + pino)", `${fmt(e.vol_total)} m³`)}
-      ${sp("Carga de trabalho", e.carga_trabalho_kN!=null?`${fmt(e.carga_trabalho_kN,0)} kN`:"–")}
-      ${ensaiosDe(e.id).map(x=>sp(`${x.tag} · ${ENSAIO_NOME[x.tipo]}`, CAMPO && (concretadaEm(x.estacaId) || S.ensaios[x.tag]) ? `executada em ${inpEnsaio(x)}` : S.ensaios[x.tag] ? `executada em ${fmtData(S.ensaios[x.tag].data)}` : `programada${concretadaEm(x.estacaId) ? "" : " · libera depois da concretagem"}`)).join("")}
-      ${sp("Documento", esc(e.documento||"–"))}
-    </div>
-    ${(()=>{ const p = PESO.get(e.id); if(!p) return "";
-      const g = GRUPOS.get(p.grupo);
-      return `<div class="info"><b>Cronograma:</b> ${esc(g.nome || "grupo " + g.grupo)}<br>Execução prevista: baseline <b>${fmtData(p.exBl[0])} a ${fmtData(p.exBl[1])}</b> ${VE_CRON ? ` · tendência <b>${fmtData(p.exTd[0])} a ${fmtData(p.exTd[1])}</b>` : ""}${s.dataArr?` · arrasada em <b>${fmtData(s.dataArr)}</b>`:""}</div>`; })()}
-    <div class="stages">${ets.map(t=>`<div class="stage ${s.concl.has(t.id)?"ok":s.iniciadas.has(t.id)?"run":""}"><b>${t.id}</b> ${esc(t.nome)}<br><span class="muted">${s.concl.has(t.id)?"Concluída"+(conclPor[t.id]?" em "+fmtData(conclPor[t.id].data):""):s.iniciadas.has(t.id)?"Em execução":"Pendente"}</span></div>`).join("")}${
-      e.tipo==="RAIZ" ? `<div class="stage ${s.curado?"ok":s.curaFim?"run":""}"><b>CURA</b> Cura da argamassa (${CURA_DIAS} dias, automática)<br><span class="muted">${s.curaFim ? (s.curado ? "Concluída em " : "Em cura até ") + fmtData(s.curaFim) : "Começa após a injeção"}</span></div>` : ""}</div>
     ${e.tipo==="RAIZ" && s.bloco ? (()=>{ const b = C.blocos[s.bloco];
       return `<div class="info"><b>Bloco ${esc(b.nome)}:</b> ${b.nExec}/${b.n} estacas injetadas · ${b.nCurado} curadas · situação: <b>${esc(b.status)}</b>${b.datas.ARR ? ` · arrasado em ${fmtData(b.datas.ARR)}` : ""}${b.datas.ARMCONC ? ` · concretado em ${fmtData(b.datas.ARMCONC)}` : ""}<br><span class="muted">Arrasamento, forma, armadura/concretagem e cura do bloco são lançados por bloco, na aba Estacas.</span></div>`; })() : ""}
     ${(()=>{ const at = s.intAtiva, enc = s.ints.filter(i=>i.fim); let h = "";
@@ -1363,44 +1283,29 @@ function abrirFicha(id, editar, lancar){
         <label class="full">O que foi encontrado<input name="obs" placeholder="ex.: obstrução a −8 m; equipe passou para a próxima estaca"></label>
         <div class="actions"><button class="btn bad" type="submit">Registrar interferência</button></div></form></details>`;
       return h; })()}
-    <h3 style="font-size:14px;margin:6px 0">Apontamentos</h3>
-    <div style="overflow:auto"><table>${cabApont(false)}<tbody>${aps.map(x=>linhaApont(x,false)).join("") || '<tr><td colspan="14" class="muted">Nenhum apontamento ainda.</td></tr>'}</tbody></table></div>
+    ${AP.bloco(id)}
+    ${ensaiosDe(e.id).length ? `<div class="specs" style="margin-top:14px">
+      ${ensaiosDe(e.id).map(x=>sp(`${x.tag} · ${ENSAIO_NOME[x.tipo]}`, CAMPO && (concretadaEm(x.estacaId) || S.ensaios[x.tag]) ? `executada em ${inpEnsaio(x)}` : S.ensaios[x.tag] ? `executada em ${fmtData(S.ensaios[x.tag].data)}` : `programada${concretadaEm(x.estacaId) ? "" : " · libera depois da concretagem"}`)).join("")}
+    </div>` : ""}
+    ${(()=>{ const p = PESO.get(e.id); if(!p) return "";
+      const g = GRUPOS.get(p.grupo);
+      return `<div class="info"><b>Cronograma:</b> ${esc(g.nome || "grupo " + g.grupo)}<br>Execução prevista: baseline <b>${fmtData(p.exBl[0])} a ${fmtData(p.exBl[1])}</b> ${VE_CRON ? ` · tendência <b>${fmtData(p.exTd[0])} a ${fmtData(p.exTd[1])}</b>` : ""}${s.dataArr?` · arrasada em <b>${fmtData(s.dataArr)}</b>`:""}</div>`; })()}
+    <details class="ficha-proj"><summary>Dados de projeto</summary>
+    <div class="specs">
+      ${sp("Coordenadas E / S", `${fmt(e.coord_E,2)} / ${fmt(e.coord_S,2)}`)}
+      ${sp("Cota de arrasamento", `EL. ${fmt(e.cota_arrasamento_m)} m`)}
+      ${sp("Pé da camisa (projeto)", `EL. ${fmt(e.cota_pe_camisa_m)} m`)}
+      ${sp("Pé do pino (projeto)", `EL. ${fmt(e.cota_pe_pino_m)} m`)}
+      ${sp("Comprimento camisa", `${fmt(e.comp_camisa_m)} m`)}
+      ${sp(e.tipo==="RAIZ"?"Trecho no folhelho Ø350":"Comprimento do pino", `${fmt(e.tipo==="RAIZ"?e.comp_trecho_folhelho_m:e.comp_pino_m)} m`)}
+      ${sp(e.tipo==="RAIZ"?"Volume argamassa":"Volume concreto (estaca + pino)", `${fmt(e.vol_total)} m³`)}
+      ${sp("Carga de trabalho", e.carga_trabalho_kN!=null?`${fmt(e.carga_trabalho_kN,0)} kN`:"–")}
+      ${sp("Documento", esc(e.documento||"–"))}
+    </div>
+    </details>
     ${EDITOR ? `<details class="hist" id="hist"><summary>Histórico de alterações (quem lançou e alterou)</summary><div id="hist-l" class="muted">Carregando…</div></details>` : ""}
-    ${semForm && CAMPO ? '<div class="info" style="margin-top:14px"><b>Todas as etapas desta estaca estão concluídas.</b> Para corrigir algo, use Editar no apontamento correspondente.</div>' : ""}
-    <h3 style="font-size:14px;margin:14px 0 0;${semForm?"display:none":""}">${editar?"Editar apontamento":"Novo apontamento"}</h3>
-    <form class="form" id="frm" style="${semForm?"display:none":""}">
-      <label>Etapa<select name="etapa">${ets.map(t=>`<option value="${t.id}" ${t.id===a.etapa?"selected":""} ${bloqueada(t.id)||!podeEt(t.id)?"disabled":""}>${t.id} – ${esc(t.nome)}${bloqueada(t.id)?" (concluída)":!podeEt(t.id)?" (sem permissão)":""}</option>`).join("")}</select></label>
-      <label>Data<input type="date" name="data" value="${esc(a.data||"")}" required></label>
-      <label>Hora início<input type="time" name="hi" value="${esc(a.hi||"")}"></label>
-      <label>Hora fim<input type="time" name="hf" value="${esc(a.hf||"")}"></label>
-      <label data-m="cota">Cota inicial (m) <small>opcional</small><input name="cotaIni" inputmode="${TECLADO_COTA}" value="${esc(a.cotaIni??"")}" placeholder="auto"></label>
-      <label data-m="cota">Cota atingida (m)<input name="cota" inputmode="${TECLADO_COTA}" value="${esc(a.cota??"")}" placeholder="ex.: -19,90"></label>
-      <label data-m="volume">Volume (m³)<input name="volume" inputmode="decimal" value="${esc(a.volume??"")}"></label>
-      <label>Equipamento<select name="equipamento"><option value="">${eqOpts.length ? "— sem equipamento —" : "— cadastre na aba Dados —"}</option>${eqOpts.map(([v, n])=>`<option value="${esc(v)}" ${v===eqAtual?"selected":""}>${esc(n)}</option>`).join("")}</select></label>
-      <label>Equipe / encarregado<input name="equipe" list="dl-equipe" value="${esc(a.equipe ?? (editar?"":ultimoEquip?.equipe||""))}"></label>
-      <label class="full">Observações / ocorrências<textarea name="obs" rows="2">${esc(a.obs||"")}</textarea></label>
-      <label class="chk full"><input type="checkbox" name="concluida" ${a.concluida?"checked":""}> Etapa concluída nesta estaca</label>
-      ${editar ? "" : (()=>{ // contraventamento é feito por conjunto de camisas: o mesmo apontamento vale para as vizinhas marcadas
-        const p0 = {x: e.coord_E, y: e.coord_S};
-        const viz = S.estacas.filter(x=>x.id!==id && x.tipo==="METALICA" && x.segmento===e.segmento && x.coord_E!=null && !C.statusEst[x.id]?.concl.has("MC"))
-          .map(x=>({x, d: Math.hypot(x.coord_E - p0.x, x.coord_S - p0.y)})).filter(v=>v.d < 13).sort((a, b)=>a.d - b.d).slice(0, 8);
-        return viz.length ? `<div class="full conj" data-m="conj"><span class="muted">Contraventamento feito em conjunto: lançar também nas vizinhas</span>
-          <div class="conj-l">${viz.map(v=>`<label class="chk"><input type="checkbox" name="conj" value="${esc(v.x.id)}"> ${esc(v.x.estaca)} <small class="muted">${fmt(v.d, 1)} m</small></label>`).join("")}</div></div>` : ""; })()}
-      <div class="full muted" id="frm-info" style="font-size:12px"></div>
-      <div class="actions">${editar?'<button type="button" class="btn sec" id="frm-cancel">Cancelar edição</button>':""}<button class="btn" type="submit">${editar?"Salvar alterações":"Lançar apontamento"}</button></div>
-    </form>
-    <datalist id="dl-equipe">${[...new Set(S.apontamentos.map(x=>x.equipe).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join("")}</datalist>`;
+`;
   $("#ficha-vx").onclick = () => VX.abrir(id);
-  const frm = $("#frm");
-  const ajusta = () => {
-    const et = ets.find(t=>t.id===frm.etapa.value);
-    frm.querySelectorAll("[data-m]").forEach(l=>l.style.display = l.dataset.m===et.medida || (l.dataset.m==="conj" && et.id==="MC") ? "" : "none");
-    let info = "";
-    if (et.medida==="cota") info = `Cota de projeto para esta etapa: EL. ${fmt(e[et.alvo])} m. Metros = cota inicial − cota atingida (cota inicial automática: ${et.ref==="arrasamento"?"arrasamento ou última cota lançada":"pé real da camisa ou última cota lançada"}).`;
-    if (et.medida==="volume") info = `Volume de projeto: ${fmt(e.vol_total)} m³.`;
-    $("#frm-info").textContent = info;
-  };
-  frm.etapa.addEventListener("change", ajusta); ajusta();
   const fInt = $("#frm-int");
   if (fInt) fInt.onsubmit = ev => {
     ev.preventDefault();
@@ -1416,48 +1321,8 @@ function abrirFicha(id, editar, lancar){
     if (resto.length) S.interferencias[id] = resto; else delete S.interferencias[id];
     salvar(); render(); abrirFicha(id); toast("Interferência removida");
   };
-  if (editar) $("#frm-cancel").onclick = () => abrirFicha(id);
-  frm.onsubmit = ev => {
-    ev.preventDefault();
-    const f = new FormData(frm), et = ets.find(t=>t.id===f.get("etapa"));
-    const reg = {
-      id: editar ? editar.id : uid(), estacaId: id, etapa: et.id, data: f.get("data"),
-      hi: f.get("hi")||"", hf: f.get("hf")||"",
-      cotaIni: et.medida==="cota" ? num(f.get("cotaIni")) : null,
-      cota: et.medida==="cota" ? num(f.get("cota")) : null,
-      volume: et.medida==="volume" ? num(f.get("volume")) : null,
-      ...(v => v.startsWith("txt:") ? {equipamento: v.slice(4)} : v ? {equipamentoId: v} : {})(f.get("equipamento")),
-      equipe: f.get("equipe").trim(), obs: f.get("obs").trim(),
-      concluida: f.get("concluida")==="on", criadoEm: editar?.criadoEm || new Date().toISOString(), alteradoEm: new Date().toISOString()
-    };
-    if (!reg.data) return alert("Informe a data.");
-    if (reg.data > hoje()) return alert(`${fmtData(reg.data)} é uma data futura. Corrija a data do apontamento.`);
-    for (const [k, nome] of et.medida==="cota" ? [["cotaIni", "Cota inicial"], ["cota", "Cota atingida"]] : et.medida==="volume" ? [["volume", "Volume"]] : [])
-      if (f.get(k).trim() && reg[k]==null) return alert(`${nome}: "${f.get(k).trim()}" não é um número. Escreva só o valor, ex.: ${k==="volume" ? "33,5" : "-19,90"}.`);
-    if (reg.volume!=null && reg.volume <= 0) return alert("O volume tem de ser maior que zero.");
-    if (bloqueada(et.id)) return alert(`A etapa "${et.nome}" já foi concluída nesta estaca em ${fmtData(conclPor[et.id].data)}. Para corrigir, edite aquele apontamento.`);
-    if (editar && editar.concluida && !reg.concluida && aps.some(x=>x.id!==editar.id && x.etapa===et.id && (x.data+(x.hi||"")) > (editar.data+(editar.hi||"")))
-        && !confirm("Ao desmarcar a conclusão, os apontamentos posteriores desta etapa voltam a ser contabilizados. Continuar?")) return;
-    // possível, mas fora do comum: pede confirmação
-    const conf = [], horas = (minutos(reg.hi, reg.hf) || 0) / 60, faltam = ets.slice(0, ets.indexOf(et)).filter(t=>!conclPor[t.id]).map(t=>t.nome);
-    if (reg.cota!=null && reg.cota > (e.cota_arrasamento_m ?? 99)) conf.push("A cota atingida está acima da cota de arrasamento.");
-    if (reg.cota!=null && e[et.alvo]!=null && reg.cota < e[et.alvo] - 3) conf.push(`A cota atingida (${fmt(reg.cota)} m) está mais de 3 m abaixo da de projeto (${fmt(e[et.alvo])} m).`);
-    if (reg.volume!=null && e.vol_total && reg.volume > 2*e.vol_total) conf.push(`O volume (${fmt(reg.volume)} m³) é mais que o dobro do de projeto (${fmt(e.vol_total)} m³).`);
-    if (horas > 14) conf.push(`O horário dá ${fmt(horas, 1)} horas de trabalho (${reg.hi} a ${reg.hf}).`);
-    if (reg.concluida && faltam.length && (et.id===ETAPA_PLANO[e.tipo] || et.cronograma)) conf.push(`Ainda sem conclusão nesta estaca: ${faltam.join(", ")}.`);
-    if (conf.length && !confirm(conf.join("\n") + "\n\nConfirmar mesmo assim?")) return;
-    const pos = editar ? S.apontamentos.findIndex(x=>x.id===editar.id) : -1;
-    if (editar && pos < 0) return alert("Este apontamento foi excluído por outra pessoa enquanto você editava. Nada foi gravado: lance de novo se ele ainda valer.");
-    if (editar) S.apontamentos[pos] = reg; else S.apontamentos.push(reg);
-    const conj = et.id==="MC" && !editar ? f.getAll("conj") : [];
-    for (const vid of conj) S.apontamentos.push({...reg, id: uid(), estacaId: vid});
-    const nomes = conj.map(v=>estacaPorId(v)?.estaca).join(", ");
-    salvar(); render(); abrirFicha(id); toast(editar ? "Apontamento atualizado" : conj.length ? `Contraventamento lançado em ${e.estaca} e ${nomes}` : s.intAtiva && reg.data >= s.intAtiva.data ? "Apontamento lançado · interferência encerrada" : "Apontamento lançado");
-  };
   if (!$("#dlg").open) $("#dlg").showModal();
   $("#hist")?.addEventListener("toggle", ev=>{ if (ev.target.open) mostrarHistorico(id); }, {once:true});
-  // vindo do botão "Lançar apontamento" da vista: vai direto ao formulário, já na próxima etapa
-  if (lancar && !semForm) requestAnimationFrame(()=>{ frm.scrollIntoView({block:"start", behavior:"smooth"}); frm.querySelector("[name=data]")?.focus({preventScroll:true}); });
 }
 $("#dlg-x").onclick = () => $("#dlg").close();
 
@@ -1634,7 +1499,7 @@ const VX = {
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Montar" : "Separar"; };
     if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id);
-    if (CONCRETA) $("#vx-lanc").onclick = () => abrirFicha(id, null, true);
+    if (CONCRETA) $("#vx-lanc").onclick = () => AP.abrir(id);
     if (b) $("#vx-bloco").onclick = () => this.abrirBloco(s.bloco);
     const ed = $("#vx-arm-ed"); if (ed) ed.onclick = () => { this.armEditar = !this.armEditar; this.abrir(id, true); };
     $("#dlg-b").querySelectorAll(".vx-arm .tb[data-k]").forEach(b=>b.onclick = () => {

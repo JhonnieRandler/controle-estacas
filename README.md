@@ -43,11 +43,13 @@ index.html            página (abas e diálogos)
 css/app.css           estilos só deste controle (cores e peças comuns: ../controles/css)
 js/iniciar.js         carregador: login, modo de acesso, dados do Firebase ao vivo, depois o app
 js/app.js             lógica do app (cálculos, planta, 3D, simulação, relatório, exportação)
+js/lancar.js          apontamentos: aba, formulário de lançamento, bloco da ficha e "Colar mensagem"
 js/dados/cadastro.js  cadastro original das estacas (usado só enquanto o Firebase não tem cadastro)
 firebase/
   estacas.js          dados deste controle: leitura ao vivo e gravação só do que mudou
 ferramentas/testar_gravacao.mjs   teste da gravação e da escuta: node ferramentas/testar_gravacao.mjs
 ferramentas/testar_avanco.mjs     teste do avanço físico (pesos do cronograma): node ferramentas/testar_avanco.mjs
+ferramentas/testar_lancar.mjs     teste dos apontamentos (números, dias seguidos, desfazer, mensagens): node ferramentas/testar_lancar.mjs
 ../controles/         login, Firebase, regras, leitor de Excel e visual comuns a todos os sites (repositório controles)
 ```
 

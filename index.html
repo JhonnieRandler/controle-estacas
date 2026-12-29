@@ -26,26 +26,27 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.28i",
-  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.28i",
-  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.28i",
-  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.28i",
-  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.28i",
-  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.28i",
-  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.28i",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.28i"}}</script>
+  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.28l",
+  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.28l",
+  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.28l",
+  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.28l",
+  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.28l",
+  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.28l",
+  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.28l",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.28l"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.28i">
-<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.28i">
-<link rel="stylesheet" href="css/app.css?v=2026.12.28i">
+<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.28l">
+<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.28l">
+<link rel="stylesheet" href="css/app.css?v=2026.12.28l">
+<link rel="stylesheet" href="css/lancar.css?v=2026.12.28l">
 </head>
 <!-- Página única. Painel e relatório são públicos; com login (coleção acessos, a mesma dos outros controles):
      Produção lança o que estiver marcado (estacas, armação, concretagem); Gestão vê também o planejamento e a tendência; o administrador edita tudo.
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="js/esqueleto.js?v=2026.12.28i"></script>
+<script src="js/esqueleto.js?v=2026.12.28l"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -219,15 +220,15 @@
 
   <!-- APONTAMENTOS -->
   <section id="tab-lanc" class="tab">
-    <div class="card" style="margin-bottom:12px"><h2>Produtividade por etapa</h2><div class="scroll" id="produt"></div></div>
-    <div class="card">
-      <div class="filters">
-        <label class="muted">De <input type="date" id="l-de"></label>
-        <label class="muted">Até <input type="date" id="l-ate"></label>
-        <input id="l-busca" placeholder="Estaca, equipamento..." style="width:180px">
-        <span class="muted" id="l-count"></span>
-      </div>
-      <div class="scroll"><table id="t-lanc"></table></div>
+    <div class="card apo a-tela">
+      <div class="a-bar"><div class="a-seg" id="ap-vista" role="group" aria-label="Ver por"><button data-vi="est">Por estaca</button><button data-vi="dia">Por dia</button><button data-vi="prod">Produtividade</button></div></div>
+      <div class="a-bar"><div class="a-seg" id="ap-tipo" role="group" aria-label="Tipo de estaca"><button data-tp="RAIZ">Raiz</button><button data-tp="METALICA">Metálicas</button><button data-tp="">Todas</button></div>
+        <select id="ap-seg" class="sel-seg" aria-label="Segmento"></select>
+        <select id="ap-per" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="0" selected>Desde o início</option><option value="x">Escolher datas</option></select></div>
+      <div class="a-bar" id="ap-datas" hidden><label>De <input type="date" id="ap-de"></label><label>Até <input type="date" id="ap-ate"></label></div>
+      <div class="a-bar"><input id="ap-busca" type="search" placeholder="Buscar: B1-7, 0-A" aria-label="Buscar" autocomplete="off"><button type="button" class="a-b" id="ap-colar">Colar mensagem</button></div>
+      <div class="a-seg" id="ap-fil" role="group" aria-label="Situação"></div>
+      <ul id="ap-lista"></ul>
     </div>
   </section>
 
@@ -318,7 +319,21 @@
   <div class="dlg-h"><h3 id="dlg-t"></h3><button class="btn sec sm" id="dlg-x">Fechar</button></div>
   <div class="dlg-b" id="dlg-b"></div>
 </dialog>
+<!-- lançamento de apontamentos (js/lancar.js): abre por cima da ficha -->
+<dialog id="ap-f" class="apo" aria-labelledby="ap-ft">
+  <div class="a-t"><h2 id="ap-ft"></h2><button type="button" class="a-x" id="ap-fx" aria-label="Fechar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
+  <div class="a-c" id="ap-fc"></div>
+  <div class="a-kp" id="ap-kp" hidden><div class="a-rc" id="ap-rc"></div><div class="a-k" id="ap-k"></div></div>
+  <div class="a-r" id="ap-rod"><button type="button" class="a-b" id="ap-sv"></button><button type="button" class="a-b a-p" id="ap-sp"></button></div>
+</dialog>
+<dialog id="ap-m" class="apo" aria-labelledby="ap-mt"><form>
+  <h2 id="ap-mt">Colar mensagem</h2>
+  <p>Cole o texto recebido. Cada estaca citada vira um rascunho para você conferir antes de salvar.</p>
+  <textarea id="ap-mx" rows="6" aria-label="Mensagem"></textarea><p id="ap-me" role="alert"></p>
+  <div class="a-l"><button type="button" class="a-b" id="ap-mc">Cancelar</button><button class="a-b a-p">Ler mensagem</button></div>
+</form></dialog>
+<div id="ap-to" class="apo" role="status" hidden><span></span><button type="button">Desfazer</button></div>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.28i"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.28l"></script>
 </body>
 </html>
