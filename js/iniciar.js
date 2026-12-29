@@ -28,14 +28,8 @@ const erroNaTela = (msg) => {
   el.firstChild.textContent = msg;
 };
 
-// administrador vendo o app como outro perfil (só nesta aba do navegador): o modo, o que é lido e o que pode
-// ser gravado seguem o perfil escolhido; "publico" = como quem não entrou
-const VER_COMO = ["gestao", "campo", "campo-arm", "fiscal", "publico"];
 async function iniciar() {
-  let ses = await lerSessao();
-  let verComo = null; try { verComo = sessionStorage.getItem("estacas.verComo"); } catch (e) {}
-  if (ses.papel === "admin" && VER_COMO.includes(verComo)) ses = { ...ses, papelReal: "admin", verComo,
-    papel: verComo === "publico" ? null : verComo.startsWith("campo") ? "campo" : verComo, pode: verComo === "campo-arm" ? ["armacao", "concretagem"] : ["estacas", "armacao", "concretagem"] };
+  const ses = await lerSessao();
   // papel já normalizado em firebase/conta.js (os nomes antigos viram admin, gestao ou campo)
   const edicao = ses.papel === "admin", verCron = edicao || ses.papel === "gestao", campo = ses.papel === "campo", fiscal = ses.papel === "fiscal";
   document.body.dataset.modo = edicao ? "edicao" : verCron ? "cronograma" : campo ? "campo" : fiscal ? "fiscal" : "leitura";
@@ -79,7 +73,7 @@ async function iniciar() {
   perdidas.forEach((d, parte) => aoMudar(parte, d));
 
   carregar3D().catch((e) => console.warn(e));                // adianta a vista 3D, com a página já aberta
-  montarConta(ses, { verComo: { chave: "estacas.verComo", perfis: [["gestao", "Gestão"], ["campo", "Produção (tudo)"], ["campo-arm", "Produção (armação e concretagem)"], ["fiscal", "Fiscal"], ["publico", "Público (sem login)"]] } });
+  montarConta(ses);
   ligarAnalytics().catch(() => {});
 }
 

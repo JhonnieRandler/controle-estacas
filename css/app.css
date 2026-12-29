@@ -228,12 +228,6 @@ button.btn.danger{background:var(--card);color:var(--bad);border-color:var(--bad
 body[data-modo="leitura"] .so-int{display:none !important}
 /* skeleton loader (igual ao do Controle de Dragagem) — cobre a página até os dados chegarem */
 .carregando{position:fixed;inset:0;z-index:90;overflow:hidden;background:var(--bg)}
-.sk{display:block;border-radius:6px;background:linear-gradient(90deg,var(--grid) 0%,var(--grid) 35%,color-mix(in srgb,var(--grid) 45%,var(--card)) 50%,var(--grid) 65%,var(--grid) 100%);background-size:300% 100%;animation:skBrilho 1.6s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.sk{animation:none}}
-.sk-abas{display:flex;gap:22px;align-items:center;padding:10px 12px 12px;margin:0 0 14px;box-shadow:inset 0 -1px var(--line);overflow:hidden}
-.sk-topo{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
-.sk-texto{text-align:center;color:var(--muted);font-size:12px;margin:10px 0 0}
-.sk-erro{max-width:640px;margin:40px auto;padding:14px 16px;border:1px solid var(--bad);border-radius:10px;background:var(--card);color:var(--ink);font-size:14px}
 
 /* ---------- conta (login com o Google, igual ao Controle de Dragagem) ---------- */
 .conta{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -284,7 +278,7 @@ header .logo .ll{stroke:var(--brand-ink)}
 #mapa-modo{font-size:12px;padding:2px 4px}
 body:not([data-lanca-arm="1"]) .so-prod{display:none !important}
 body:not([data-vearm="1"]) .ve-arm{display:none !important}
-.dlgConta .verComo{margin-top:12px}
+
 
 /* ---------- acabamento (igual nos três controles): transições, rolagem, cabeçalho no celular ---------- */
 button,a,input,select,textarea,.chip{transition:background-color .15s ease,border-color .15s ease,color .15s ease,box-shadow .2s ease,transform .15s ease}
