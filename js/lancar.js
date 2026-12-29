@@ -92,7 +92,7 @@ function porEtapa(){
       return `<li class="a-pr"><h3>${nomeEt(t.id)}<small>${s1(n, "estaca concluída", "estacas concluídas")} em ${s1(dias, "dia", "dias")}</small></h3><p>${dd ? `<b>${nf(q / dd, 1)}</b> ${un(t.id)} por dia` : m ? "Sem medida lançada" : `<b>${nf(n / dias, 1)}</b> por dia`}</p><p>${m && hora != null ? `<b>${nf(hora, 1)}</b> ${un(t.id)} por hora` : ""}</p>
         <small>${pe.filter(Boolean).join("; ")}</small></li>`;
     }).join("");
-    return c && !tipo ? `<li><h2>${T === "RAIZ" ? "Estacas raiz" : "Estacas metálicas"}</h2></li>${c}` : c;
+    return c && !tipo ? `<li><h2>${T === "RAIZ" ? "Estacas raiz" : "Estacas escavadas"}</h2></li>${c}` : c;
   }).join("");
   const nota = [sem.size && `Sem apontamento no período: ${[...sem].join(", ")}.`, paradas && `Fora da conta: ${s1(paradas, "estaca parada", "estacas paradas")} por interferência.`].filter(Boolean).join(" ");
   $("#ap-lista").innerHTML = (h || nada("Nenhum apontamento neste período.")) + (nota ? `<li><p class="a-dica">${nota}</p></li>` : "");

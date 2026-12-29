@@ -317,7 +317,8 @@ window.aoAtualizarDados = novo => {
 };
 
 const tipoChave = e => e.tipo==="RAIZ" ? "RAIZ" : String(e.diametro_mm);
-const tipoNome = e => e.tipo==="RAIZ" ? "Raiz Ø410" : "Metálica Ø"+e.diametro_mm;
+const tipoNome = e => e.tipo==="RAIZ" ? "Raiz Ø410" : "Escavada Ø"+e.diametro_mm;
+const tipoBI = e => tipoNome(e).replace("Escavada", "Metálica");   // Excel do Power BI: os filtros de lá usam o nome antigo
 const tipoCor = e => e.tipo==="RAIZ" ? "var(--raiz)" : e.diametro_mm===1219 ? "var(--m1219)" : "var(--m1016)";
 const ehBasico = e => (e.fase_projeto||"").startsWith("Básico");
 const etapasDe = e => ETAPAS[e.tipo];
@@ -496,7 +497,7 @@ function preencherSegmentos(){
 /* ===== Filtros (área e disciplina) ===== */
 const AREA = {conv: e=>e.segmento!=="04", exp: e=>e.segmento==="04"};
 const AREA_NOME = {"":"Toda a laje", conv:"Laje convencional", exp:"Expansão da laje"};
-const DISC_NOME = {"":"Todas as estacas", RAIZ:"Estaca raiz Ø410", "1016":"Metálica Ø1016", "1219":"Metálica Ø1219"};
+const DISC_NOME = {"":"Todas as estacas", RAIZ:"Estaca raiz Ø410", "1016":"Escavada Ø1016", "1219":"Escavada Ø1219"};
 const valorSeg = id => document.querySelector(`#${id} button.on`)?.dataset.v || "";
 // seg: um segmento ou vários separados por vírgula ("01A,04")
 const filtraEstacas = (area, disc, seg) => { const sg = seg ? seg.split(",") : null;
@@ -563,7 +564,7 @@ function renderPainel(){
     ["Estacas concretadas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% · previstas até hoje: <b>${prevN}</b> (${dif(ok - prevN, 0, "")})`],
     ["Em execução", run, (intf ? `<span style="color:${COR_INTERF};font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span> · ` : "") + `${tot-ok-run-intf} não iniciadas`],
     ["Metros executados", fmt(mTot,1)+" m", `${dias} dia${dias===1?"":"s"} com produção`],
-    ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelo cronograma", "sec", "Pesos do P6: nas metálicas o avanço conta no arrasamento e nas provas de carga; nas raiz, no bloco. Por isso fica abaixo da contagem de estacas."]
+    ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelo cronograma", "sec", "Pesos do P6: nas escavadas o avanço conta no arrasamento e nas provas de carga; nas raiz, no bloco. Por isso fica abaixo da contagem de estacas."]
   ].map(([l,v,s,c,dica])=>`<div class="card kpi"${dica ? ` title="${esc(dica)}"` : ""}><div class="l">${l}${dica ? " ⓘ" : ""}</div><div class="v ${c||""}">${v}</div><div class="l">${s}</div></div>`).join("");
 
   const contar = es => [es.filter(e=>C.statusEst[e.id].status==="Concretada").length, es.filter(e=>C.statusEst[e.id].status==="Em execução").length];
@@ -572,7 +573,7 @@ function renderPainel(){
   const linhaAv = (rot, es, cls) => { const [o,r] = contar(es), av = avancoPond(es);
     return `<tr${cls ? ` class="${cls}"` : ""}><td>${rot}</td><td class="num">${o} / ${es.length}<span class="mini"><i style="width:${o/(es.length||1)*100}%"></i></span></td><td class="num">${r}</td><td class="num">${fmt(av*100,2)}%</td></tr>`; };
   const segs = [...new Set(lista.map(e=>e.segmento))].sort(ordSeg);
-  const grupos = [["RAIZ","Estaca raiz Ø410","var(--raiz)"],["1016","Metálica Ø1016","var(--m1016)"],["1219","Metálica Ø1219","var(--m1219)"]];
+  const grupos = [["RAIZ","Estaca raiz Ø410","var(--raiz)"],["1016","Escavada Ø1016","var(--m1016)"],["1219","Escavada Ø1219","var(--m1219)"]];
   $("#prog-seg").innerHTML = lista.length ? `<table class="t-av"><thead><tr><th></th><th class="num">Concretadas</th><th class="num">Em execução</th><th class="num" title="Ponderado pelos pesos do cronograma">Avanço físico</th></tr></thead><tbody>
     <tr class="grp"><td colspan="4">Por segmento</td></tr>${segs.map(sg=>linhaAv(esc(nomeSegmento(sg)), lista.filter(e=>e.segmento===sg))).join("")}
     <tr class="grp"><td colspan="4">Por disciplina</td></tr>${grupos.map(([k,n,cor])=>{ const es = lista.filter(e=>tipoChave(e)===k);
@@ -582,7 +583,7 @@ function renderPainel(){
   let h = "";
   for (const tipo of ["RAIZ","METALICA"]){
     const es = lista.filter(e=>e.tipo===tipo); if(!es.length) continue;
-    h += `<div class="muted" style="font-size:12px;font-weight:600;margin-top:6px">${tipo==="RAIZ"?"ESTACAS RAIZ":"ESTACAS METÁLICAS"}</div>`;
+    h += `<div class="muted" style="font-size:12px;font-weight:600;margin-top:6px">${tipo==="RAIZ"?"ESTACAS RAIZ":"ESTACAS ESCAVADAS"}</div>`;
     const linhaEt = (nome, o, t) => `<div class="row-prog"><div class="t"><span>${nome}</span><span>${o} / ${t}</span></div><div class="bar"><i style="width:${o/t*100}%;background:var(--brand)"></i></div></div>`;
     for (const et of ETAPAS[tipo]) h += linhaEt(et.nome, es.filter(e=>C.statusEst[e.id].concl.has(et.id)).length, es.length);
     if (tipo==="RAIZ"){
@@ -1039,7 +1040,7 @@ function renderEstacas(){
   const vol = e => { const r = volReal.get(e.id); if (!r) return `${fmt(e.vol_total)} / –`;
     const d = e.vol_total ? r / e.vol_total - 1 : 0;
     return `${fmt(e.vol_total)} / <b>${fmt(r)}</b>${e.vol_total ? ` <span class="${Math.abs(d) > .1 ? (d > 0 ? "neg" : "pos") : "muted"}">${d > 0 ? "+" : ""}${fmt(d*100, 0)}%</span>` : ""}`; };
-  $("#t-estacas").innerHTML = `<thead><tr><th>Seg.</th><th>Estaca</th><th>Tipo</th><th>Bloco/Eixo</th><th>Status</th><th>Etapas</th><th>Próxima etapa</th><th class="num">Arras. (m)</th><th class="num">Pé camisa proj./real</th><th class="num">Pé pino proj./real</th><th class="num" title="Argamassa (raiz) ou concreto (metálicas): projeto / real e a diferença">Concreto proj./real (m³)</th><th>Execução baseline</th>${VE_CRON ? "<th>Execução tendência</th>" : ""}<th>Último apont.</th></tr></thead><tbody>${
+  $("#t-estacas").innerHTML = `<thead><tr><th>Seg.</th><th>Estaca</th><th>Tipo</th><th>Bloco/Eixo</th><th>Status</th><th>Etapas</th><th>Próxima etapa</th><th class="num">Arras. (m)</th><th class="num">Pé camisa proj./real</th><th class="num">Pé pino proj./real</th><th class="num" title="Argamassa (raiz) ou concreto (escavadas): projeto / real e a diferença">Concreto proj./real (m³)</th><th>Execução baseline</th>${VE_CRON ? "<th>Execução tendência</th>" : ""}<th>Último apont.</th></tr></thead><tbody>${
     lista.map(e=>{ const s = C.statusEst[e.id], p = PESO.get(e.id); return `<tr tabindex="0" class="click" data-id="${esc(e.id)}">
       <td>${esc(nomeSegmento(e.segmento))}</td><td><b>${esc(e.estaca)}</b></td><td><span class="tipo-dot" style="background:${tipoCor(e)}"></span>${tipoNome(e)}</td><td>${esc(e.bloco_eixo)}</td>
       <td>${pill(s.status)}</td><td><div class="bar" style="width:90px;display:inline-flex;vertical-align:middle"><i style="width:${s.pct*100}%;background:var(--ok)"></i></div> ${s.nConcl}/${s.nEtapas}</td>
@@ -1246,7 +1247,7 @@ function renderSemana(){
   if (temPlano) colunas.push(coluna("Plano de ação (estacas raiz)", "pl", e=>PLANO.get(e.id)?.equipamento || "", g=>esc(g)));
   colunas.push(coluna("Realizado (concretadas)", "real", e=>nomeSegmento(e.segmento), g=>esc(g)));
   $("#sem-det").innerHTML = `<div class="sem-cols">${colunas.join("")}</div>
-    <p class="muted" style="font-size:12px;margin:10px 0 0">Cada estaca aparece em uma única semana. Baseline e tendência: as estacas de cada grupo do cronograma seguem a curva diária da execução do grupo no P6 (perfuração/cravação). Plano: data da estaca. Realizado: data de conclusão da injeção (raiz) ou da concretagem (metálicas). Cor: cinza = não iniciada · amarelo = em execução · verde = concluída.</p>`;
+    <p class="muted" style="font-size:12px;margin:10px 0 0">Cada estaca aparece em uma única semana. Baseline e tendência: as estacas de cada grupo do cronograma seguem a curva diária da execução do grupo no P6 (perfuração/cravação). Plano: data da estaca. Realizado: data de conclusão da injeção (raiz) ou da concretagem (escavadas). Cor: cinza = não iniciada · amarelo = em execução · verde = concluída.</p>`;
 }
 $("#t-semanas").addEventListener("click", ev=>{ const tr = ev.target.closest("tr[data-sem]"); if (tr){ SEMANA = tr.dataset.sem; renderSemana(); } });
 $("#sem-ant").onclick = () => { SEMANA = somaDias(SEMANA || segundaDe(hoje()), -7); renderSemana(); };
@@ -1739,7 +1740,7 @@ function vincularEquip(){ const porNome = new Map(Object.entries(S.equipamentos)
     if (id){ a.equipamentoId = id; delete a.equipamento; n++; } }
   return n; }
 if (EDITOR && vincularEquip()) setTimeout(()=>salvar(), 600);
-const TIPO_EQ = {RAIZ: "Estacas raiz", METALICA: "Estacas metálicas", "": "Todas"};
+const TIPO_EQ = {RAIZ: "Estacas raiz", METALICA: "Estacas escavadas", "": "Todas"};
 function renderEquipamentos(){
   const usos = id => S.apontamentos.filter(a=>a.equipamentoId===id).length;
   const eqs = Object.entries(S.equipamentos).sort(([, x], [, y])=>x.nome.localeCompare(y.nome, "pt-BR", {numeric: true}));
@@ -1778,7 +1779,7 @@ function tabelas(){
   // datas em horário local ao meio-dia: evita deslocamento de fuso ao gravar no Excel
   const d = s => { if(!s) return null; const [y,m,dd] = s.split("-").map(Number); return new Date(y,m-1,dd,12); };
   const dEstacas = S.estacas.map(e=>{ const s = C.statusEst[e.id]; return {
-    EstacaID: e.id, Segmento: e.segmento, Estaca: e.estaca, Tipo: e.tipo==="RAIZ"?"Raiz":"Metálica", TipoDiametro: tipoNome(e), Diametro_mm: e.diametro_mm,
+    EstacaID: e.id, Segmento: e.segmento, Estaca: e.estaca, Tipo: e.tipo==="RAIZ"?"Raiz":"Metálica", TipoDiametro: tipoBI(e), Diametro_mm: e.diametro_mm,
     BlocoEixo: e.bloco_eixo, FaseProjeto: ehBasico(e)?"Básico":"Executivo", Coord_E: e.coord_E, Coord_S: e.coord_S,
     CotaArrasamento_m: e.cota_arrasamento_m, CotaPeCamisaProjeto_m: e.cota_pe_camisa_m, CotaPePinoProjeto_m: e.cota_pe_pino_m,
     CompCamisa_m: e.comp_camisa_m, CompPinoOuFolhelho_m: e.tipo==="RAIZ"?e.comp_trecho_folhelho_m:e.comp_pino_m, CompTotal_m: e.comp_total_m,
@@ -1825,7 +1826,7 @@ function tabelas(){
   }
   for (const e of S.estacas){ const p = PESO.get(e.id); if(!p) continue; const s = C.statusEst[e.id];
     if (s.bloco && C.blocos[s.bloco].grupo?.etapas) continue;   // raiz: já entra pelas atividades do bloco
-    const base = {Origem:"Estaca", Referencia:e.id, Segmento:e.segmento, TipoDiametro:tipoNome(e), Grupo:p.grupo, Peso:+p.peso.toFixed(2), Peso_perc:+(p.peso/PESO_TOTAL).toFixed(6)};
+    const base = {Origem:"Estaca", Referencia:e.id, Segmento:e.segmento, TipoDiametro:tipoBI(e), Grupo:p.grupo, Peso:+p.peso.toFixed(2), Peso_perc:+(p.peso/PESO_TOTAL).toFixed(6)};
     if (p.blFim) fCurvas.push({...base, Curva:"Baseline", Data:d(p.blFim)});
     if (p.tdFim) fCurvas.push({...base, Curva:"Tendência", Data:d(p.tdFim)});
     if (s.dataArr) fCurvas.push({...base, Curva:"Realizado", Data:d(s.dataArr)});
@@ -1841,7 +1842,7 @@ function tabelas(){
     const e = estacaPorId(a.estacaId) || {}; const r = C.res[a.id] || {};
     const et = (ETAPAS[e.tipo]||[]).find(t=>t.id===a.etapa) || {};
     return {
-      ApontamentoID: a.id, EstacaID: a.estacaId, Segmento: e.segmento, Estaca: e.estaca, TipoDiametro: e.tipo?tipoNome(e):"",
+      ApontamentoID: a.id, EstacaID: a.estacaId, Segmento: e.segmento, Estaca: e.estaca, TipoDiametro: e.tipo?tipoBI(e):"",
       EtapaID: a.etapa, Etapa: et.nome||a.etapa, EtapaOrdem: (ETAPAS[e.tipo]||[]).indexOf(et)+1,
       Data: d(a.data), HoraInicio: a.hi||null, HoraFim: a.hf||null, Duracao_h: r.horas!=null?+r.horas.toFixed(3):null,
       CotaInicial_m: r.cotaIni, CotaAtingida_m: a.cota, Metros: r.metros, Produtividade_m_h: r.prod!=null?+r.prod.toFixed(3):null,
@@ -2153,7 +2154,7 @@ function renderSim(soPlanta){
   const f = n => n.toFixed(2), raio = {RAIZ:0.55, "1016":1.0, "1219":1.15};
   const corTp = {RAIZ:"#3b7dd8", "1016":"#e08a3c", "1219":"#6b4fbb"};
   const numerar = $("#sim-ordem").checked;
-  wrap.innerHTML = fontes.map(fn=>{
+  const quadros = fontes.map(fn=>{
     const seq = lista.filter(e=>SIM.J.get(e.id)[fn]).sort((a, b)=>{ const wa = SIM.J.get(a.id)[fn], wb = SIM.J.get(b.id)[fn];
       return wa.ini.localeCompare(wb.ini) || (wa.fim||"9").localeCompare(wb.fim||"9") || ordNome(a, b); });
     const ordem = new Map(seq.map((e, i)=>[e.id, i+1]));
@@ -2169,14 +2170,15 @@ function renderSim(soPlanta){
         + `</g>`;
     }
     const nProj = fn==="pl" ? seq.filter(e=>SIM.J.get(e.id).pl?.proj).length : 0, R = SIM.resumoProj;
-    const txtProj = nProj && R ? ` · <b>${nProj} metálicas projetadas</b> (${fmt(R.taxa,1)} estacas/semana com ${R.nb} balsa${R.nb>1?"s":""}, tons claros)` : "";
-    return `<div class="card sim-card">
+    const txtProj = nProj && R ? ` · <b>${nProj} escavadas projetadas</b> (${fmt(R.taxa,1)} estacas/semana com ${R.nb} balsa${R.nb>1?"s":""}, tons claros)` : "";
+    return {planta: `<div class="card sim-card">
       <div class="planta-topo"><h2>${esc(FONTES_SIM[fn])}${nProj ? " + projeção" : ""}</h2><div class="sim-cont" id="sim-cont-${fn}"></div></div>
       <svg class="sim-svg${fontes.length > 1 ? " duplo" : ""}" id="sim-svg-${fn}" viewBox="0 0 10 10" font-family="Segoe UI,Arial,sans-serif" preserveAspectRatio="xMidYMid meet">${o}</svg>
       <div class="sim-exe" id="sim-exe-${fn}"></div>
-      <div class="muted" style="font-size:12px;margin-top:2px">${seq.length} de ${lista.length} estacas com data nesta sequência${fimF ? ` · última conclusão em <b>${fmtData(fimF)}</b>` : ""}${txtProj}${seq.length < lista.length ? ` · ${lista.length - seq.length} sem data (contorno tracejado)` : ""}</div>
-    </div>`;
-  }).join("");
+    </div>`, nota: `<div><b>${esc(FONTES_SIM[fn])}:</b> ${seq.length} de ${lista.length} estacas com data nesta sequência${fimF ? ` · última conclusão em <b>${fmtData(fimF)}</b>` : ""}${txtProj}${seq.length < lista.length ? ` · ${lista.length - seq.length} sem data (contorno tracejado)` : ""}</div>`};
+  });
+  // as notas ficam juntas no fim, para as duas plantas caberem na mesma tela
+  wrap.innerHTML = quadros.map(q=>q.planta).join("") + `<div class="card muted" style="font-size:12px">${quadros.map(q=>q.nota).join("")}</div>`;
   enquadrarSim(false);
   requestAnimationFrame(()=>enquadrarSim(false));   // confirma o enquadramento depois do layout
   ligarZoomSim();
@@ -2213,9 +2215,10 @@ function tocarSim(){
     if (SIM.t >= SIM.t1){ pararSim(); return; }
     SIM.t = somaDias(SIM.t, 1); atualizarSim();
   }, 1000 / (+$("#sim-vel").value || 2));
-  $("#sim-play").textContent = "⏸ Pausar";
+  rotuloPlay(true);
 }
-function pararSim(){ clearInterval(SIM.timer); SIM.timer = null; const b = $("#sim-play"); if (b) b.textContent = "▶ Reproduzir"; }
+function pararSim(){ clearInterval(SIM.timer); SIM.timer = null; rotuloPlay(false); }
+function rotuloPlay(on){ const b = $("#sim-play"), r = on ? "Pausar" : "Reproduzir"; b.classList.toggle("on", on); b.setAttribute("aria-label", r); b.querySelector("span").textContent = r; }
 const irSim = t => { if (!SIM.t0) return; pararSim(); SIM.t = t < SIM.t0 ? SIM.t0 : t > SIM.t1 ? SIM.t1 : t; atualizarSim(); };
 $("#sim-play").onclick = tocarSim;
 $("#sim-ini").onclick = () => irSim(SIM.t0);
@@ -2303,7 +2306,7 @@ function renderPlanoAtaque(){
   const porData = P.itens.filter(i=>(i.semana==null || i.semana==="") && i.ini);
   if (porData.length) linhas.push(`<tr><td><b>Por data</b></td><td>${fmtData(porData.map(i=>i.ini).sort()[0])} a ${fmtData(porData.map(i=>i.fim||i.ini).sort().pop())}</td><td class="num">${porData.length}</td><td></td><td class="muted">estacas com início/fim informados diretamente</td></tr>`);
   const R = SIM.resumoProj;
-  if (R?.fim) linhas.push(`<tr tabindex="0" class="click proj" data-ini="${R.inicio}"><td><b>${R.semanaIni}+</b></td><td>${fmtData(R.inicio)} a ${fmtData(R.fim)}</td><td class="num">${R.n}</td><td class="num">${R.nb}</td><td class="muted" style="white-space:normal">Projeção: metálicas fora do plano ainda não concretadas, na ordem da tendência, a ${fmt(R.taxa,1)} estacas/semana</td></tr>`);
+  if (R?.fim) linhas.push(`<tr tabindex="0" class="click proj" data-ini="${R.inicio}"><td><b>${R.semanaIni}+</b></td><td>${fmtData(R.inicio)} a ${fmtData(R.fim)}</td><td class="num">${R.n}</td><td class="num">${R.nb}</td><td class="muted" style="white-space:normal">Projeção: escavadas fora do plano ainda não concretadas, na ordem da tendência, a ${fmt(R.taxa,1)} estacas/semana</td></tr>`);
   $("#t-ataque").innerHTML = `<thead><tr><th>Semana</th><th>Período</th><th class="num">Qtd.</th><th class="num">Balsas</th><th>Estacas</th></tr></thead><tbody>${linhas.join("")}</tbody>`;
 }
 // Projeção do restante pela produtividade do plano
@@ -2318,12 +2321,12 @@ function renderProjecao(){
   const obs = Object.entries(pr.porN).map(([k, v])=>`<b>${k} balsa${k>1?"s":""}</b>: ${fmt(v.estacas/v.semanas,1)} estacas/semana (semanas ${String(v.de).padStart(2,"0")}–${String(v.ate).padStart(2,"0")}: ${v.estacas} estacas em ${v.semanas} semanas)`).join(" · ");
   const R = SIM.resumoProj || janelasPlanoAtaque().resumo;
   let txt = `<div><span class="muted">Produtividade observada no plano:</span> ${obs || "sem semanas no plano"}${Object.keys(pr.porN).length && !P.itens.some(i=>i.balsa) ? ' <span class="muted">(o plano não informa as balsas; considerado 1 balsa por semana)</span>' : ""}</div>`;
-  if (cfg.ativo === false) txt += `<div class="muted">Projeção desligada: as metálicas fora do plano aparecem sem data na sequência "Plano de ação".</div>`;
+  if (cfg.ativo === false) txt += `<div class="muted">Projeção desligada: as escavadas fora do plano aparecem sem data na sequência "Plano de ação".</div>`;
   else if (R?.fim){
     const tdFim = [...janelasCrono()].filter(([id])=>estacaPorId(id)?.tipo==="METALICA").map(([, o])=>o.td?.fim).filter(Boolean).sort().pop();
     const dif = tdFim ? difDias(tdFim, R.fim) : null;
-    txt += `<div>Projeção: <b>${R.n} metálicas</b> fora do plano, na ordem da tendência, a partir da semana ${String(R.semanaIni).padStart(2,"0")} (${fmtData(R.inicio)}), com ${R.nb} balsa${R.nb>1?"s":""} a ${fmt(R.taxa,1)} estacas/semana → <b>conclusão estimada das metálicas em ${fmtData(R.fim)}</b>${tdFim ? ` <span class="muted">(tendência do cronograma: ${fmtData(tdFim)}; ${dif > 0 ? dif + " dias depois" : dif < 0 ? (-dif) + " dias antes" : "mesma data"})</span>` : ""}.</div>`;
-  } else if (R && !R.n) txt += `<div class="muted">Todas as metálicas já estão no plano; nada a projetar.</div>`;
+    txt += `<div>Projeção: <b>${R.n} escavadas</b> fora do plano, na ordem da tendência, a partir da semana ${String(R.semanaIni).padStart(2,"0")} (${fmtData(R.inicio)}), com ${R.nb} balsa${R.nb>1?"s":""} a ${fmt(R.taxa,1)} estacas/semana → <b>conclusão estimada das escavadas em ${fmtData(R.fim)}</b>${tdFim ? ` <span class="muted">(tendência do cronograma: ${fmtData(tdFim)}; ${dif > 0 ? dif + " dias depois" : dif < 0 ? (-dif) + " dias antes" : "mesma data"})</span>` : ""}.</div>`;
+  } else if (R && !R.n) txt += `<div class="muted">Todas as escavadas já estão no plano; nada a projetar.</div>`;
   $("#proj-info").innerHTML = txt;
 }
 const salvarProj = () => { salvar(); pararSim(); renderSim(); };
@@ -2333,7 +2336,7 @@ $("#proj-prod").onchange = ev => { if (!S.planoAtaque) return; const v = parseFl
 $("#proj-auto").onclick = () => { if (!S.planoAtaque) return; S.planoAtaque.proj.prod = null; salvarProj(); };
 $("#t-ataque").addEventListener("click", ev=>{
   const c = ev.target.closest(".chip[data-id]"); if (c){ abrirEstaca(c.dataset.id); return; }
-  const tr = ev.target.closest("tr[data-ini]"); if (tr && tr.dataset.ini){ irSim(tr.dataset.ini); window.scrollTo({top:0, behavior:"smooth"}); }
+  const tr = ev.target.closest("tr[data-ini]"); if (tr && tr.dataset.ini){ irSim(tr.dataset.ini); $("#sim-paineis").scrollIntoView({behavior:"smooth"}); }
 });
 $("#sim-inicio").onchange = ev => { if (!S.planoAtaque || !ev.target.value) return; S.planoAtaque.inicio = segundaDe(ev.target.value); salvar(); pararSim(); renderSim(); toast("Início da semana 01: " + fmtData(S.planoAtaque.inicio)); };
 $("#sim-restaurar").onclick = () => {
@@ -2357,7 +2360,7 @@ $("#sim-modelo").onclick = async () => {
   const inst = [["Como preencher"],["Preencha a coluna Semana (ex.: 1, 3, 3.1, 3.2) OU as colunas Inicio/Fim (datas) de cada estaca do plano."],
     ["Semana 3 = semana inteira (seg a sáb); 3.1 = seg a qua; 3.2 = qui a sáb. Estacas da mesma semana são executadas na ordem das linhas."],
     ["Quando houver Semana, ela prevalece sobre as datas. A semana 01 começa na data informada na aba Simulação."],
-    ["Balsa (opcional): número da balsa que executa a estaca. Serve para medir a produtividade com 1, 2 ou mais balsas, usada na projeção das metálicas fora do plano."],
+    ["Balsa (opcional): número da balsa que executa a estaca. Serve para medir a produtividade com 1, 2 ou mais balsas, usada na projeção das escavadas fora do plano."],
     ["Linhas sem Semana e sem Inicio são ignoradas. Estacas raiz sem linha continuam usando o plano de ação das raiz."]];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(inst), "Instruções");
   XLSX.writeFile(wb, `plano_execucao_estacas_${hoje()}.xlsx`);
@@ -2499,7 +2502,7 @@ function desenharRelatorio(hj){
   const linha = (rot, es) => { const r = avancoPond(es), b = previstoPond(es, hj, "bl"), t = comCron ? previstoPond(es, hj, "td") : null;
     const o2 = es.filter(e=>C.statusEst[e.id].status==="Concretada").length;
     return `<div class="rf-lin"><div class="rf-lin-t"><span>${rot} <small>${o2}/${es.length} estacas</small></span><span><b>${pc(r)}</b> <small>${t == null ? "" : `tend. ${pc(t)} · `}base ${pc(b)}</small></span></div>${barra(r, b, t)}</div>`; };
-  const disc3 = [["RAIZ","Estaca raiz Ø410","#3b7dd8"],["1016","Metálica Ø1016","#e08a3c"],["1219","Metálica Ø1219","#6b4fbb"]]
+  const disc3 = [["RAIZ","Estaca raiz Ø410","#3b7dd8"],["1016","Escavada Ø1016","#e08a3c"],["1219","Escavada Ø1219","#6b4fbb"]]
     .map(([k, n, c])=>{ const es = lista.filter(e=>tipoChave(e)===k); return es.length ? linha(`<i class="rf-dot" style="background:${c}"></i>${n}`, es) : ""; }).join("");
   const segs = [...new Set(lista.map(e=>e.segmento))].sort(ordSeg).map(sg=>{ const es = lista.filter(e=>e.segmento===sg), r = avancoPond(es), t = comCron ? previstoPond(es, hj, "td") : null;
     return `<div class="rf-seg"><div class="rf-seg-n">${esc(nomeSegmento(sg))}</div><div class="rf-seg-v">${pc(r)}</div>${barra(r, previstoPond(es, hj, "bl"), t)}<div class="rf-seg-q">${es.filter(e=>C.statusEst[e.id].status==="Concretada").length}/${es.length} estacas${t == null ? "" : ` · tend. ${pc(t)}`}</div></div>`; }).join("");
@@ -2627,7 +2630,7 @@ $("#rel-seg").onchange = ev => { const v = ev.target.value.split(",");
 function carregarScript(src){ return new Promise((ok, erro)=>{
   const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = erro; document.head.appendChild(s); }); }
 $("#rel-png").onclick = async () => {
-  const b = $("#rel-png"); b.disabled = true; b.textContent = "Gerando…";
+  const b = $("#rel-png"), rotulo = b.innerHTML; b.disabled = true; b.textContent = "Gerando…";
   try {
     if (typeof html2canvas==="undefined") await carregarScript("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js");
     const c = $("#rel-folha").cloneNode(true); c.removeAttribute("id");
@@ -2637,7 +2640,7 @@ $("#rel-png").onclick = async () => {
     c.remove();
     canvas.toBlob(bl=>download(`relatorio_estacas_${hoje()}.png`, bl), "image/png");
   } catch(err){ alert("Não foi possível gerar a imagem (é preciso internet na primeira vez). Use Imprimir / PDF ou uma captura de tela."); }
-  b.disabled = false; b.textContent = "Baixar imagem (PNG)";
+  b.disabled = false; b.innerHTML = rotulo;
 };
 
 render();

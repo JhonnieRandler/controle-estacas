@@ -117,16 +117,18 @@ button.btn.danger{background:var(--card);color:var(--bad);border-color:var(--bad
 .data-actions p{margin:6px 0 10px;font-size:13px;color:var(--muted)}
 
 /* ---------- simulação ---------- */
-.sim-ctl{display:flex;flex-direction:column;gap:10px;position:sticky;top:0;z-index:3;box-shadow:0 2px 6px rgba(0,0,0,.08)}
+.sim-op{display:flex;flex-direction:column;gap:10px}
+.sim-ctl{display:flex;gap:10px;align-items:center;position:sticky;bottom:calc(var(--pe,0px) + env(safe-area-inset-bottom));z-index:3;margin-top:12px;padding:10px 14px;box-shadow:0 -2px 12px rgba(0,0,0,.14)}
+.sim-ctl input[type=range]{flex:1;min-width:0;accent-color:var(--brand)}
+#sim-play{display:inline-flex;align-items:center;gap:6px;min-width:118px}#sim-play svg{width:18px;height:18px;flex:none;fill:currentColor}#sim-play:not(.on) .para,#sim-play.on .toca{display:none}
+.sim-quando{min-width:190px;line-height:1.3}#sim-folha{display:block;font-size:12px;color:var(--muted)}
 .sim-linha{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.sim-linha input[type=range]{flex:1;min-width:220px;accent-color:var(--brand)}
 .sim-chk{display:inline-flex;align-items:center;gap:5px}
-.sim-data{font-size:18px;color:var(--ink);min-width:150px}
-#sim-folha:empty{display:none}
-.sim-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;margin-left:auto}
+.sim-data{font-size:18px;color:var(--ink);white-space:nowrap}
+.sim-leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px}
 .sim-leg span{display:inline-flex;align-items:center;gap:5px}
 .sim-card{min-width:0}
-#sim-paineis{grid-template-columns:minmax(0,1fr)}
+#sim-paineis{grid-template-columns:minmax(0,1fr);scroll-margin-top:60px}
 .sim-cont{display:flex;gap:10px;align-items:center;font-size:13px}
 .sim-svg{width:100%;height:clamp(340px,52vh,620px);display:block;background:var(--pl-papel);border:1px solid var(--pl-borda);border-radius:6px;cursor:grab;touch-action:none}
 .sim-svg.duplo{height:clamp(240px,31vh,420px)}
@@ -149,14 +151,23 @@ button.btn.danger{background:var(--card);color:var(--bad);border-color:var(--bad
 .sp.fut text,.sp.sem text{fill:#9aa5b1}
 @keyframes pulso{from{transform:scale(1)}to{transform:scale(1.5)}}
 .sim-exe{min-height:28px;display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:12px;margin-top:8px}
+@media (max-width:700px){
+  .sim-op label:not(.sim-chk){display:flex;flex:1 0 100%;min-width:0;max-width:100%;gap:8px;align-items:center;white-space:nowrap}.sim-op label select{flex:1;min-width:0}
+  /* a barra fica em duas linhas: tocar, data e Hoje; depois a régua. As pontas da régua fazem o papel de ⏮ e ⏭ */
+  .sim-ctl{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px 10px;padding:8px 10px}#sim-ini,#sim-fim{display:none}
+  #sim-play{min-width:0;width:44px;height:44px;padding:0;justify-content:center}#sim-play span{display:none}#sim-play,.sim-quando,#sim-hoje{order:-1}.sim-quando,.sim-ctl input{grid-column:2/4}#sim-hoje{grid-column:4}#sim-ant{grid-column:1}
+  .sim-quando{min-width:0}.sim-data{font-size:16px}#sim-folha{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  /* nesta aba o botão Filtros entra na barra, só com o ícone, para não cobrir a planta */
+  body:has(#tab-sim.on) .fil-bt:not([hidden]){left:auto;right:32px;transform:none;bottom:calc(54px + var(--pe,0px) + env(safe-area-inset-bottom));width:44px;padding:0;justify-content:center;font-size:0}
+  body:has(.fil-bt:not([hidden])) .sim-quando{grid-column:2}body:has(.fil-bt:not([hidden])) #sim-hoje{grid-column:3}
+  /* duas plantas: as duas cabem juntas entre o topo e a barra */
+  .sim-card .bar{display:none}.sim-card .planta-topo{margin-bottom:4px;gap:2px 10px}.sim-card:not(:only-of-type){padding:10px}
+  .sim-svg.duplo{height:clamp(130px,calc(50dvh - 205px),320px)}.sim-svg.duplo+.sim-exe{flex-wrap:nowrap;overflow-x:auto;margin-top:4px}.sim-svg.duplo+.sim-exe>*{flex:none}
+}
 
 /* modo relatório */
 .rel{position:fixed;inset:0;z-index:60;background:#2b3440;display:flex;flex-direction:column}
 .rel[hidden]{display:none}
-.rel-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;background:#1d2733;color:#fff;font-size:13px}
-.rel-bar b{font-size:14px;margin-right:6px}
-.rel-bar label{display:flex;gap:6px;align-items:center;color:#c9d2dc}
-/* a barra do relatório é sempre escura: botões secundários claros sobre ela, nos dois temas */
 .rel-folha{position:absolute;left:50%;top:50%;width:1600px;height:900px;transform-origin:center;background:#f5f7fa;box-shadow:0 12px 40px rgba(0,0,0,.45);
   display:flex;flex-direction:column;overflow:hidden;color:#1d2733;font-family:"Segoe UI",system-ui,sans-serif}
 .rf-cab{height:88px;background:#0B1D51;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 40px;flex:none}

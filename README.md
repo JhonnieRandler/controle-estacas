@@ -1,7 +1,7 @@
 # Controle de Estacas
 
 Acompanhamento da execução das estacas da laje estaqueada do Terminal de Contêineres (Salvador): estacas
-raiz Ø410 e metálicas Ø1016 / Ø1219, nos segmentos 01A, 01B, 02, 03 e Expansão da laje (04).
+raiz Ø410 e escavadas (camisa metálica) Ø1016 / Ø1219, nos segmentos 01A, 01B, 02, 03 e Expansão da laje (04).
 
 Página única, sem build. Dados no **Firebase** (projeto `otws-csd`, Cloud Firestore), o mesmo do
 [Controle de Dragagem](https://jhonnierandler.github.io/controle-dragagem/): mesmos usuários, mesma lista

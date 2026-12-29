@@ -26,30 +26,30 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.28u",
-  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.28u",
-  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.28u",
-  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.28u",
-  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.28u",
-  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.28u",
-  "../controles/js/celular.js":"../controles/js/celular.js?v=2026.12.28u",
-  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.28u",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.28u"}}</script>
+  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.29a",
+  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.29a",
+  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.29a",
+  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.29a",
+  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.29a",
+  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.29a",
+  "../controles/js/celular.js":"../controles/js/celular.js?v=2026.12.29a",
+  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.29a",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.29a"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.28u">
-<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.28u">
-<link rel="stylesheet" href="css/app.css?v=2026.12.28u">
-<link rel="stylesheet" href="css/lancar.css?v=2026.12.28u">
-<link rel="stylesheet" href="../controles/css/celular.css?v=2026.12.28u">
+<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.29a">
+<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.29a">
+<link rel="stylesheet" href="css/app.css?v=2026.12.29a">
+<link rel="stylesheet" href="css/lancar.css?v=2026.12.29a">
+<link rel="stylesheet" href="../controles/css/celular.css?v=2026.12.29a">
 </head>
 <!-- Página única. Painel e relatório são públicos; com login (coleção acessos, a mesma dos outros controles):
      Produção lança o que estiver marcado (estacas, armação, concretagem); Gestão vê também o planejamento e a tendência; o administrador edita tudo.
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="../controles/js/esqueleto.js?v=2026.12.28u"></script>
-<script src="js/esqueleto.js?v=2026.12.28u"></script>
+<script src="../controles/js/esqueleto.js?v=2026.12.29a"></script>
+<script src="js/esqueleto.js?v=2026.12.29a"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -129,33 +129,32 @@
       <div class="seg-group" id="sim-disc"><button data-v="" class="on">Todas as estacas</button><button data-v="RAIZ">Estaca raiz</button><button data-v="1016">Ø1016</button><button data-v="1219">Ø1219</button></div>
       <label class="muted">Segmento <select id="sim-seg" class="sel-seg"></select></label>
     </div>
-    <div class="card sim-ctl">
+    <div class="card sim-op">
       <div class="sim-linha">
         <label class="muted">Sequência <select id="sim-a"><option value="bl">Baseline (cronograma)</option><option value="td" selected>Tendência (cronograma 14/11)</option><option value="pl">Plano de ação</option><option value="real">Realizado (apontamentos)</option></select></label>
         <label class="muted">Comparar com <select id="sim-b"><option value="">— nenhuma —</option><option value="bl">Baseline (cronograma)</option><option value="td">Tendência (cronograma 14/11)</option><option value="pl" selected>Plano de ação</option><option value="real">Realizado (apontamentos)</option></select></label>
         <label class="muted sim-chk"><input type="checkbox" id="sim-ordem"> Numerar a ordem de execução</label>
         <span class="sim-giro"><button class="btn sec sm" id="sim-esq" title="Girar 90° no sentido anti-horário (ou botão direito + arrastar na planta)">⟲ 90°</button><span class="muted" id="sim-rot" style="min-width:34px;text-align:center">0°</span><button class="btn sec sm" id="sim-dir" title="Girar 90° no sentido horário (ou botão direito + arrastar na planta)">⟳ 90°</button><button class="btn sec sm" id="sim-zero" title="Voltar à posição original">0°</button></span>
         <button class="btn sec sm" id="sim-reset">Ver tudo</button>
-      </div>
-      <div class="sim-linha">
-        <button class="btn" id="sim-play">▶ Reproduzir</button>
-        <button class="btn sec sm" id="sim-ini" title="Voltar ao início">⏮</button>
-        <button class="btn sec sm" id="sim-ant" title="Voltar 7 dias">−7 d</button>
-        <input type="range" id="sim-slider" min="0" max="100" value="0" step="1">
-        <button class="btn sec sm" id="sim-prox" title="Avançar 7 dias">+7 d</button>
-        <button class="btn sec sm" id="sim-fim" title="Ir ao fim">⏭</button>
-        <button class="btn sec sm" id="sim-hoje">Hoje</button>
         <label class="muted">Velocidade <select id="sim-vel"><option value="1">1 dia/s</option><option value="2" selected>2 dias/s</option><option value="4">4 dias/s</option><option value="7">1 semana/s</option></select></label>
       </div>
-      <div class="sim-linha">
-        <b id="sim-data" class="sim-data"></b><span id="sim-folha" class="pill bas"></span>
         <span class="sim-leg"><span><i class="lg" style="background:#e6eaef;border:1px solid #b8c2cc"></i>A executar</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concretada</span><span><i class="lg" style="background:#d93025"></i>Interferência</span><span><i class="lg" style="background:#9fd3b4"></i>Projeção (tons claros)</span><span><i class="lg" style="background:#fff;border:1px dashed #8a96a3"></i>Sem data na sequência</span>
           <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span></span>
-      </div>
     </div>
     <div id="sim-paineis" class="grid" style="margin-top:12px"></div>
+    <!-- controles da animação: presos embaixo da tela enquanto as plantas estão à vista -->
+    <div class="card sim-ctl" role="group" aria-label="Controles da animação">
+      <button class="btn" id="sim-play" aria-label="Reproduzir"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="toca" d="M8 5v14l11-7z"/><path class="para" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg><span>Reproduzir</span></button>
+      <div class="sim-quando"><b id="sim-data" class="sim-data"></b><span id="sim-folha"></span></div>
+      <button class="btn sec sm" id="sim-ini" title="Voltar ao início">⏮</button>
+      <button class="btn sec sm" id="sim-ant" title="Voltar 7 dias">−7 d</button>
+      <input type="range" id="sim-slider" min="0" max="100" value="0" step="1" aria-label="Data da simulação">
+      <button class="btn sec sm" id="sim-prox" title="Avançar 7 dias">+7 d</button>
+      <button class="btn sec sm" id="sim-fim" title="Ir ao fim">⏭</button>
+      <button class="btn sec sm" id="sim-hoje">Hoje</button>
+    </div>
     <div class="card" style="margin-top:12px"><h2>Plano de ação usado na simulação</h2>
-      <p class="muted" style="margin:0 0 10px;font-size:13px">Metálicas: plano de ataque por semanas (inicialmente o <b>WSF3_PLANO_ATAQUE_REV00</b>, 44 estacas do 01A e do 01B). Estacas raiz sem linha neste plano usam o plano de ação das raiz (aba Dados). Para testar um plano novo, baixe a planilha, preencha a coluna <b>Semana</b> (ou <b>Inicio</b>/<b>Fim</b>) e importe. Clique numa semana para ir até ela na animação.</p>
+      <p class="muted" style="margin:0 0 10px;font-size:13px">Escavadas: plano de ataque por semanas (inicialmente o <b>WSF3_PLANO_ATAQUE_REV00</b>, 44 estacas do 01A e do 01B). Estacas raiz sem linha neste plano usam o plano de ação das raiz (aba Dados). Para testar um plano novo, baixe a planilha, preencha a coluna <b>Semana</b> (ou <b>Inicio</b>/<b>Fim</b>) e importe. Clique numa semana para ir até ela na animação.</p>
       <div class="filters">
         <label class="muted so-editor">Início da semana 01 <input type="date" id="sim-inicio"></label>
         <button class="btn sec sm" id="sim-modelo">Baixar planilha do plano (.xlsx)</button>
@@ -165,7 +164,7 @@
       </div>
       <div class="proj-box so-editor">
         <div class="filters" style="margin:0">
-          <label class="muted sim-chk"><input type="checkbox" id="proj-ativo"> Projetar as metálicas fora do plano pela produtividade do plano</label>
+          <label class="muted sim-chk"><input type="checkbox" id="proj-ativo"> Projetar as escavadas fora do plano pela produtividade do plano</label>
           <label class="muted">Balsas depois do plano <select id="proj-balsas"><option value="">como na última semana</option><option value="1">1 balsa</option><option value="2">2 balsas</option><option value="3">3 balsas</option></select></label>
           <label class="muted">Produtividade <input type="number" id="proj-prod" step="0.1" min="0.1" style="width:80px"> estacas/semana</label>
           <button class="btn sec sm" id="proj-auto">Usar a do plano</button>
@@ -184,7 +183,7 @@
       <div class="filters">
         <input id="f-busca" placeholder="Buscar estaca ou eixo..." style="width:170px">
         <select id="f-seg" class="sel-seg"></select>
-        <select id="f-tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Metálica Ø1016</option><option value="1219">Metálica Ø1219</option></select>
+        <select id="f-tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Escavada Ø1016</option><option value="1219">Escavada Ø1219</option></select>
         <select id="f-status"><option value="">Todos os status</option><option>Não iniciada</option><option>Em execução</option><option>Interferência</option><option>Concretada</option></select>
         <span class="muted" id="f-count"></span>
       </div>
@@ -209,7 +208,7 @@
     <div class="card apo a-tela">
       <div class="a-bar"><input id="ar-busca" type="search" placeholder="Buscar: B1-7, 0-A" aria-label="Buscar" autocomplete="off">
         <select id="ar-seg" class="sel-seg" aria-label="Segmento"></select>
-        <select id="ar-tipo" aria-label="Tipo de estaca"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Metálica Ø1016</option><option value="1219">Metálica Ø1219</option></select></div>
+        <select id="ar-tipo" aria-label="Tipo de estaca"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Escavada Ø1016</option><option value="1219">Escavada Ø1219</option></select></div>
       <div class="a-seg" id="ar-fil" role="group" aria-label="Situação"></div>
       <ul id="ar-lista" class="a-lista"></ul>
     </div>
@@ -219,7 +218,7 @@
   <section id="tab-lanc" class="tab">
     <div class="card apo a-tela">
       <div class="a-bar"><div class="a-seg" id="ap-vista" role="group" aria-label="Ver por"><button data-vi="est">Por estaca</button><button data-vi="dia">Por dia</button><button data-vi="prod">Produtividade</button></div></div>
-      <div class="a-bar"><div class="a-seg" id="ap-tipo" role="group" aria-label="Tipo de estaca"><button data-tp="RAIZ">Raiz</button><button data-tp="METALICA">Metálicas</button><button data-tp="">Todas</button></div>
+      <div class="a-bar"><div class="a-seg" id="ap-tipo" role="group" aria-label="Tipo de estaca"><button data-tp="RAIZ">Raiz</button><button data-tp="METALICA">Escavadas</button><button data-tp="">Todas</button></div>
         <select id="ap-seg" class="sel-seg" aria-label="Segmento"></select>
         <select id="ap-per" aria-label="Período"><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option><option value="0" selected>Desde o início</option><option value="x">Escolher datas</option></select></div>
       <div class="a-bar" id="ap-datas" hidden><label>De <input type="date" id="ap-de"></label><label>Até <input type="date" id="ap-ate"></label></div>
@@ -264,12 +263,12 @@
         <p class="muted">Lista usada no campo Equipamento dos apontamentos. O apontamento guarda o equipamento pelo código interno: renomear não perde nada.</p>
         <div id="eq-lista"></div>
         <form id="eq-novo" class="so-editor eq-form"><input name="nome" placeholder="ex.: Perfuratriz 1" required>
-          <select name="tipo"><option value="RAIZ">Estacas raiz</option><option value="METALICA">Estacas metálicas</option><option value="">Todas</option></select>
+          <select name="tipo"><option value="RAIZ">Estacas raiz</option><option value="METALICA">Estacas escavadas</option><option value="">Todas</option></select>
           <button class="btn sec">Cadastrar</button></form>
         <details class="so-editor" style="margin-top:12px"><summary><b>Atribuir equipamento a apontamentos já lançados</b></summary>
           <form id="eq-massa" class="eq-form" style="margin-top:8px">
             <label>Equipamento <select name="eq" required></select></label>
-            <label>Estacas <select name="tipo"><option value="RAIZ">Raiz</option><option value="METALICA">Metálicas</option><option value="">Todas</option></select></label>
+            <label>Estacas <select name="tipo"><option value="RAIZ">Raiz</option><option value="METALICA">Escavadas</option><option value="">Todas</option></select></label>
             <label>De <input type="date" name="de"></label><label>Até <input type="date" name="ate"></label>
             <label class="chk"><input type="checkbox" name="soVazios" checked> Só os que estão sem equipamento</label>
             <button class="btn">Atribuir</button></form>
@@ -297,18 +296,17 @@
 
 <div id="rel" class="rel" hidden>
   <div class="rel-bar">
-    <b>Modo relatório</b>
+    <b>Modo relatório</b><button type="button" class="btn rel-ft" aria-expanded="false">Filtros</button>
+    <div class="rel-fil">
     <label>Área <select id="rel-area"><option value="">Toda a laje</option><option value="conv">Laje convencional</option><option value="exp">Expansão da laje</option></select></label>
     <label>Disciplina <select id="rel-disc"><option value="">Todas as estacas</option><option value="RAIZ">Estaca raiz</option><option value="1016">Ø1016</option><option value="1219">Ø1219</option></select></label>
     <label>Segmento <select id="rel-seg"></select></label>
     <label>Produção <select id="rel-per"><option value="7">Últimos 7 dias</option><option value="sem">Semana atual</option><option value="semAnt">Semana anterior</option><option value="mes">Mês atual</option><option value="mesAnt">Mês anterior</option><option value="tudo">Desde o início</option><option value="pers">Personalizado</option></select></label>
-    <label>de <input type="date" id="rel-de"></label><label>até <input type="date" id="rel-ate"></label>
+    <span class="rel-dt"><label>de <input type="date" id="rel-de"></label><label>até <input type="date" id="rel-ate"></label></span>
     <label id="rel-ver-l" hidden>Versão <select id="rel-ver"><option value="cron">Com cronograma</option><option value="geral">Geral (sem cronograma)</option></select></label>
     <label><input type="checkbox" id="rel-fundo"> Cais ao fundo</label>
-    <span class="esp"></span>
-    <button class="btn sec sm" id="rel-png">Baixar imagem (PNG)</button>
-    <button class="btn sec sm" id="rel-imprimir">Imprimir / PDF</button>
-    <button class="btn sm" id="rel-fechar">Fechar (Esc)</button>
+    </div>
+    <div class="rel-ac"><button class="btn" id="rel-png"><span class="rel-longo">Baixar imagem (PNG)</span><span class="rel-curto">Imagem</span></button><button class="btn" id="rel-imprimir"><span class="rel-longo">Imprimir / PDF</span><span class="rel-curto">PDF</span></button><button class="btn primary rel-x" id="rel-fechar">Fechar<span class="rel-longo"> (Esc)</span></button></div>
   </div>
   <div class="rel-palco" id="rel-palco"><div class="rel-folha" id="rel-folha"></div></div>
 </div>
@@ -337,6 +335,6 @@
 </form></dialog>
 <div id="ap-to" class="apo" role="status" hidden><span></span><button type="button">Desfazer</button></div>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.28u"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.29a"></script>
 </body>
 </html>
