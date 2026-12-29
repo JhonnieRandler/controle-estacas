@@ -15,7 +15,7 @@ import "../../controles/js/teclado.js";
 import "../../controles/js/relatorio.js";
 import { ligarPdf } from "../../controles/js/imprimir.js";
 import { celular } from "../../controles/js/celular.js";
-import { ligarGestos } from "../../controles/js/gestos.js";
+import { alturaPlanta, ligarGestos } from "../../controles/js/gestos.js";
 import { montar as montarConta } from "../../controles/js/conta.js";
 
 const V = new URL(import.meta.url).searchParams.get("v");            // versão (ver importmap no HTML)
@@ -52,7 +52,7 @@ async function iniciar() {
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/dados/fundo.js"));
   Object.assign(window, { carregarXLSX, carregar3D });       // js/app.js não é módulo
-  window.ligarGestos = ligarGestos;          // js/app.js é script comum, não módulo
+  window.alturaPlanta = alturaPlanta; window.ligarGestos = ligarGestos;          // js/app.js é script comum, não módulo
   await script(comV("js/app.js"));
   await script(comV("js/lancar.js"));
   await script(comV("js/tramos.js"));

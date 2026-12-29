@@ -26,32 +26,32 @@
 <!-- versão dos arquivos: ao publicar uma alteração, troque o número em todos os lugares desta página
      (força o navegador a baixar a versão nova em vez de usar a do cache) -->
 <script type="importmap">{"imports":{
-  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.29f",
-  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.29f",
-  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.29f",
-  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.29f",
-  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.29f",
-  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.29f",
-  "../controles/js/relatorio.js":"../controles/js/relatorio.js?v=2026.12.29f",
-  "../controles/js/celular.js":"../controles/js/celular.js?v=2026.12.29f",
-  "../controles/js/imprimir.js":"../controles/js/imprimir.js?v=2026.12.29f",
-  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.29f",
-  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.29f"}}</script>
+  "../controles/firebase/firebase-init.js":"../controles/firebase/firebase-init.js?v=2026.12.29x",
+  "../controles/firebase/controles.js":"../controles/firebase/controles.js?v=2026.12.29x",
+  "../controles/firebase/conta.js":"../controles/firebase/conta.js?v=2026.12.29x",
+  "../controles/js/conta.js":"../controles/js/conta.js?v=2026.12.29x",
+  "../controles/js/sessao.js":"../controles/js/sessao.js?v=2026.12.29x",
+  "../controles/js/teclado.js":"../controles/js/teclado.js?v=2026.12.29x",
+  "../controles/js/relatorio.js":"../controles/js/relatorio.js?v=2026.12.29x",
+  "../controles/js/celular.js":"../controles/js/celular.js?v=2026.12.29x",
+  "../controles/js/imprimir.js":"../controles/js/imprimir.js?v=2026.12.29x",
+  "../controles/js/gestos.js":"../controles/js/gestos.js?v=2026.12.29x",
+  "./firebase/estacas.js":"./firebase/estacas.js?v=2026.12.29x"}}</script>
 <!-- tema salvo aplicado já no carregamento, para não piscar o tema errado (mesma chave do Controle de Dragagem) -->
 <script>try { const t = localStorage.getItem("dragagem.tema"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}</script>
-<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.29f">
-<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.29f">
-<link rel="stylesheet" href="css/app.css?v=2026.12.29f">
-<link rel="stylesheet" href="css/lancar.css?v=2026.12.29f">
-<link rel="stylesheet" href="../controles/css/celular.css?v=2026.12.29f">
+<link rel="stylesheet" href="../controles/css/base.css?v=2026.12.29x">
+<link rel="stylesheet" href="../controles/css/painel.css?v=2026.12.29x">
+<link rel="stylesheet" href="css/app.css?v=2026.12.29x">
+<link rel="stylesheet" href="css/lancar.css?v=2026.12.29x">
+<link rel="stylesheet" href="../controles/css/celular.css?v=2026.12.29x">
 </head>
 <!-- Página única. Painel e relatório são públicos; com login (coleção acessos, a mesma dos outros controles):
      Produção lança o que estiver marcado (estacas, armação, concretagem); Gestão vê também o planejamento e a tendência; o administrador edita tudo.
      Dados: Firebase, controles/estacas. -->
 <body>
 <div id="carregando" class="carregando"></div>
-<script src="../controles/js/esqueleto.js?v=2026.12.29f"></script>
-<script src="js/esqueleto.js?v=2026.12.29f"></script>
+<script src="../controles/js/esqueleto.js?v=2026.12.29x"></script>
+<script src="js/esqueleto.js?v=2026.12.29x"></script>
 <header>
   <div class="marca">
     <!-- logo: laje estaqueada (as cores seguem o tema; o mesmo desenho está em img/logo.svg, usado como ícone da aba) -->
@@ -88,7 +88,7 @@
     <div class="grid kpis" id="kpis"></div>
     <div class="card planta-card" style="margin-top:12px">
       <div class="planta-topo"><h2>Planta de estaqueamento – avanço</h2>
-        <div class="planta-ctl"><span class="muted dica"><span class="so-mouse">Roda ou pinça: zoom · arrastar: mover · botão direito + arrastar: girar</span><span class="so-toque">Pinça: zoom · arrastar: mover</span></span>
+        <div class="planta-ctl"><span class="muted dica"><span class="so-mouse">Roda ou pinça: zoom · arrastar: mover · botão direito + arrastar: girar</span><span class="so-toque">Dois dedos: zoom e mover</span></span>
           <button class="btn sec sm" id="mapa-esq" title="Girar 90° no sentido anti-horário">⟲ 90°</button><span class="muted" id="mapa-rot" style="min-width:34px;text-align:center">0°</span><button class="btn sec sm" id="mapa-dir" title="Girar 90° no sentido horário">⟳ 90°</button><button class="btn sec sm" id="mapa-zero" title="Voltar à posição original">0°</button>
           <button class="btn sec sm" id="mapa-reset">Ver tudo</button>
           <label class="muted" style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="mapa-fundo" checked>Cais ao fundo</label>
@@ -96,7 +96,7 @@
           <select id="mapa-modo" class="sm ve-arm" title="O que as cores da planta mostram"><option value="">Cores: execução</option><option value="arm">Cores: armação</option></select></div></div>
       <div id="bloco-card" class="bloco-card" hidden></div>
       <div id="mapa-svg"></div>
-      <div class="replay"><button class="btn sec sm" id="mapa-play">▶ Reproduzir</button><input type="range" id="mapa-slider" min="0" max="0" value="0"><span id="mapa-lbl" class="muted">Hoje</span></div>
+      <div class="replay"><button class="btn sec sm" id="mapa-play">▶ Reproduzir</button><input type="range" id="mapa-slider" aria-label="Data mostrada na planta" min="0" max="0" value="0"><span id="mapa-lbl" class="muted">Hoje</span></div>
     </div>
     <div class="card ve-arm" style="margin-top:12px"><h2>Armação das estacas (tramos montados)</h2><div id="arm-resumo"></div></div>
     <div class="grid two" style="margin-top:12px">
@@ -183,10 +183,10 @@
   <section id="tab-estacas" class="tab">
     <div class="card">
       <div class="filters">
-        <input id="f-busca" placeholder="Buscar estaca ou eixo..." style="width:170px">
-        <select id="f-seg" class="sel-seg"></select>
-        <select id="f-tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Escavada Ø1016</option><option value="1219">Escavada Ø1219</option></select>
-        <select id="f-status"><option value="">Todos os status</option><option>Não iniciada</option><option>Em execução</option><option>Interferência</option><option>Concretada</option></select>
+        <input id="f-busca" aria-label="Buscar estaca ou eixo" placeholder="Buscar estaca ou eixo..." style="width:170px">
+        <select id="f-seg" aria-label="Segmento" class="sel-seg"></select>
+        <select id="f-tipo" aria-label="Tipo"><option value="">Todos os tipos</option><option value="RAIZ">Raiz Ø410</option><option value="1016">Escavada Ø1016</option><option value="1219">Escavada Ø1219</option></select>
+        <select id="f-status" aria-label="Status"><option value="">Todos os status</option><option>Não iniciada</option><option>Em execução</option><option>Interferência</option><option>Concretada</option></select>
         <span class="muted" id="f-count"></span>
       </div>
       <div class="scroll"><table id="t-estacas"></table></div>
@@ -264,7 +264,7 @@
       <div class="card"><h2>Equipamentos</h2>
         <p class="muted">Lista usada no campo Equipamento dos apontamentos. O apontamento guarda o equipamento pelo código interno: renomear não perde nada.</p>
         <div id="eq-lista"></div>
-        <form id="eq-novo" class="so-editor eq-form"><input name="nome" placeholder="ex.: Perfuratriz 1" required>
+        <form id="eq-novo" class="so-editor eq-form"><input name="nome" aria-label="Nome do equipamento" placeholder="ex.: Perfuratriz 1" required>
           <select name="tipo"><option value="RAIZ">Estacas raiz</option><option value="METALICA">Estacas escavadas</option><option value="">Todas</option></select>
           <button class="btn sec">Cadastrar</button></form>
         <details class="so-editor" style="margin-top:12px"><summary><b>Atribuir equipamento a apontamentos já lançados</b></summary>
@@ -337,6 +337,6 @@
 </form></dialog>
 <div id="ap-to" class="apo" role="status" hidden><span></span><button type="button">Desfazer</button></div>
 <div class="toast" id="toast" role="status"></div>
-<script type="module" src="js/iniciar.js?v=2026.12.29f"></script>
+<script type="module" src="js/iniciar.js?v=2026.12.29x"></script>
 </body>
 </html>

@@ -52,7 +52,7 @@ const ensaiosDe = id => ENSAIOS.filter(x=>x.estacaId===id);
 const concretadaEm = id => S.apontamentos.filter(a=>a.estacaId===id && ET_CONC.has(a.etapa) && a.concluida).map(a=>a.data).sort()[0] || null;
 const inpEnsaio = x => { const c = concretadaEm(x.estacaId), v = S.ensaios[x.tag]?.data || "";
   if (!CAMPO || !(c || v)) return v ? fmtData(v) : `<span class="muted">${c ? "Liberada" : "Depois da concretagem"}</span>`;
-  return `<input type="date" data-ensaio="${x.tag}" value="${esc(v)}" ${c ? `min="${esc(c)}"` : ""}
+  return `<input type="date" data-ensaio="${x.tag}" aria-label="Executada em: ${esc(x.tag)}" value="${esc(v)}" ${c ? `min="${esc(c)}"` : ""}
     title="${c ? `Estaca concretada em ${fmtData(c)}; o ensaio pede cura mínima de 10 dias` : ""}">`; };
 // Cura automática: CURA_DIAS dias após a conclusão da injeção da estaca e da concretagem do bloco
 const CURA_DIAS = 3;
@@ -447,7 +447,7 @@ function irAba(nome){
   if (nome!=="sim" && SIM.timer) pararSim();
   abaAtual = nome;
   const grupo = ["semana","sim"].includes(nome) ? "plan" : null;
-  document.querySelectorAll("#nav button").forEach(x=>x.classList.toggle("on", x.dataset.tab===nome || (!!grupo && x.dataset.grupo===grupo)));
+  document.querySelectorAll("#nav button").forEach(x=>x.setAttribute("aria-current", x.classList.toggle("on", x.dataset.tab===nome || (!!grupo && x.dataset.grupo===grupo)) ? "page" : "false"));
   document.querySelectorAll(".plan-modo button").forEach(x=>x.classList.toggle("on", x.dataset.ir===nome));
   document.querySelectorAll(".tab").forEach(t=>t.classList.toggle("on", t.id==="tab-"+abaAtual));
   render();
@@ -562,7 +562,7 @@ function renderPainel(){
   // bloco (raiz), então fica como número secundário, com a explicação na dica
   $("#kpis").innerHTML = [
     ["Estacas concretadas", `${ok} / ${tot}`, `${fmt(ok/(tot||1)*100,1)}% · previstas até hoje: <b>${prevN}</b> (${dif(ok - prevN, 0, "")})`],
-    ["Em execução", run, (intf ? `<span style="color:${COR_INTERF};font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span> · ` : "") + `${tot-ok-run-intf} não iniciadas`],
+    ["Em execução", run, (intf ? `<span style="color:var(--pill-bad);font-weight:600">+ ${intf} parada${intf>1?"s":""} por interferência</span> · ` : "") + `${tot-ok-run-intf} não iniciadas`],
     ["Metros executados", fmt(mTot,1)+" m", `${dias} dia${dias===1?"":"s"} com produção`],
     ["Avanço físico", fmt(pctEt*100,2)+"%", "ponderado pelo cronograma", "sec", "Pesos do P6: nas escavadas o avanço conta no arrasamento e nas provas de carga; nas raiz, no bloco. Por isso fica abaixo da contagem de estacas."]
   ].map(([l,v,s,c,dica])=>`<div class="card kpi"${dica ? ` title="${esc(dica)}"` : ""}><div class="l">${l}${dica ? " ⓘ" : ""}</div><div class="v ${c||""}">${v}</div><div class="l">${s}</div></div>`).join("");
@@ -944,6 +944,7 @@ $("#mapa-play").onclick = () => {
 // Ajusta a caixa do recorte à proporção do quadro (altura fixa), centralizada; repõe a vista quando o recorte muda
 function enquadrarPlanta(forcar){
   const svg = $("#planta"), r = MAPA.recorte; if (!svg || !r) return;
+  alturaPlanta(svg, r);
   const box = svg.getBoundingClientRect();
   const ar = box.width > 0 && box.height > 0 ? box.width / box.height : 3;
   let {x, y, w, h} = r;
@@ -1077,7 +1078,7 @@ function renderBlocos(){
       <td>${b.liberacao ? (hoje() >= b.liberacao ? "desde " : "a partir de ") + fmtData(b.liberacao) : '<span class="muted">aguardando estacas</span>'}</td>
       <td>${etapaBloco(b, "ARR")}</td><td>${etapaBloco(b, "FORMA")}</td><td>${etapaBloco(b, "ARMCONC")}</td>
       <td>${curaBloco(b)}</td>
-      <td>${pill(b.status)}${b.ignorado.length ? ` <span class="ap-inv" title="Datas lançadas que não valem porque uma etapa anterior deixou de estar concluída">⚠ ${b.ignorado.length} data(s) ignorada(s)</span>` : ""}</td>
+      <td>${pill(b.status)}${b.ignorado.length ? ` <span class="ap-inv" title="Datas lançadas que não valem porque uma etapa anterior deixou de estar concluída">⚠ ${b.ignorado.length} ${b.ignorado.length === 1 ? "data ignorada" : "datas ignoradas"}</span>` : ""}</td>
       <td class="num">${fmt(b.peso ? b.ganho/b.peso*100 : 0, 2)}%</td><td class="num">${fmt(b.peso/PESO_TOTAL*100, 2)}%</td></tr>`).join("") || '<tr><td colspan="11" class="muted">Nenhum bloco de estacas raiz no segmento.</td></tr>'
   }</tbody>`;
 }
@@ -1766,14 +1767,14 @@ $("#eq-lista").onclick = ev => { const b = ev.target.closest("button"); if (!b) 
 const alvosEquip = f => { const tipo = f.get("tipo"), de = f.get("de"), ate = f.get("ate"), so = f.get("soVazios")==="on";
   const tp = new Map(S.estacas.map(e=>[e.id, e.tipo==="RAIZ" ? "RAIZ" : "METALICA"]));
   return S.apontamentos.filter(a=>(!tipo || tp.get(a.estacaId)===tipo) && (!de || a.data >= de) && (!ate || a.data <= ate) && (!so || !nomeEquip(a))); };
-$("#eq-massa").oninput = ev => { const l = alvosEquip(new FormData(ev.currentTarget)); $("#eq-massa-info").textContent = `${l.length} apontamento(s) nesse filtro.`; };
+$("#eq-massa").oninput = ev => { const l = alvosEquip(new FormData(ev.currentTarget)); $("#eq-massa-info").textContent = `${l.length} ${l.length === 1 ? "apontamento" : "apontamentos"} nesse filtro.`; };
 $("#eq-massa").onsubmit = ev => { ev.preventDefault(); const f = new FormData(ev.target), eqId = f.get("eq"), nome = S.equipamentos[eqId]?.nome, l = alvosEquip(f);
   if (!nome) return alert("Cadastre o equipamento antes.");
   if (!l.length) return alert("Nenhum apontamento nesse filtro.");
   const troca = l.filter(a=>nomeEquip(a) && a.equipamentoId!==eqId).length;
-  if (!confirm(`Marcar ${l.length} apontamento(s) com o equipamento "${nome}"?${troca ? `\n${troca} deles já têm outro equipamento, que será substituído.` : ""}`)) return;
+  if (!confirm(`Marcar ${l.length} ${l.length === 1 ? "apontamento" : "apontamentos"} com o equipamento "${nome}"?${troca ? `\n${troca} deles já têm outro equipamento, que será substituído.` : ""}`)) return;
   const agora = new Date().toISOString(); l.forEach(a=>{ a.equipamentoId = eqId; delete a.equipamento; a.alteradoEm = agora; });
-  salvar(); render(); $("#eq-massa-info").textContent = `${l.length} apontamento(s) marcados com "${nome}".`; };
+  salvar(); render(); $("#eq-massa-info").textContent = `${l.length} ${l.length === 1 ? "apontamento" : "apontamentos"} com o equipamento "${nome}".`; };
 function tabelas(){
   C = calcular();
   // datas em horário local ao meio-dia: evita deslocamento de fuso ao gravar no Excel
@@ -1938,7 +1939,7 @@ $("#i-plano").onchange = async ev => {
     }));
     if (!linhas.length) throw new Error("não encontrei colunas 'Estaca' e 'Data'");
     const n = linhas.filter(l=>l.estaca).length;
-    if (!confirm(`Plano com ${eq} equipamento(s) e ${n} estacas programadas. Substituir o plano atual?`)) return;
+    if (!confirm(`Plano com ${eq} ${eq === 1 ? "equipamento" : "equipamentos"} e ${n} estacas programadas. Substituir o plano atual?`)) return;
     S.plano = {fonte: f.name, documentos: docs, linhas, importadoEm: new Date().toISOString()};
     salvar(); render(); toast("Plano de ação importado");
   } catch(e){ alert("Não foi possível ler o plano: "+e.message); }
@@ -2294,7 +2295,7 @@ function renderPlanoAtaque(){
   $("#sim-inicio").value = P?.inicio || "";
   if (!P?.itens?.length){ $("#sim-plano-info").innerHTML = '<span class="muted">Nenhum plano de ataque carregado. Importe uma planilha ou restaure o plano do PDF.</span>'; $("#t-ataque").innerHTML = ""; return; }
   const PA = janelasPlanoAtaque(), raizPlano = S.estacas.filter(e=>e.tipo==="RAIZ" && PLANO.has(e.id) && !PA.has(e.id)).length;
-  $("#sim-plano-info").innerHTML = `<b>${esc(P.fonte || "Plano importado")}</b> · ${P.itens.length} estacas${raizPlano ? ` · + ${raizPlano} estacas raiz pelo plano de ação das raiz (aba Dados)` : ""}${P.avisos?.length ? ` · <span style="color:var(--bad)">${P.avisos.length} aviso(s) na importação</span>` : ""}`;
+  $("#sim-plano-info").innerHTML = `<b>${esc(P.fonte || "Plano importado")}</b> · ${P.itens.length} estacas${raizPlano ? ` · + ${raizPlano} estacas raiz pelo plano de ação das raiz (aba Dados)` : ""}${P.avisos?.length ? ` · <span style="color:var(--bad)">${P.avisos.length} ${P.avisos.length === 1 ? "aviso" : "avisos"} na importação</span>` : ""}`;
   renderProjecao();
   const linhas = [];
   for (const fo of folhasPlano()){
