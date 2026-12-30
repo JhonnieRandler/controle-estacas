@@ -711,7 +711,8 @@ function paraleloBloco(pts){
 }
 // desenho comum das plantas (painel, simulação e relatório): lajes, malha, nomes dos segmentos, blocos das raiz
 // ate: só considera as etapas dos blocos feitas até essa data (filme da planta)
-function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
+// corBloco: (chave do bloco) => cor de fundo, no lugar da cor da etapa
+function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null, corBloco = null){
   const f = n => n.toFixed(2);
   let o = "";
   // lajes (contorno por segmento presente no recorte)
@@ -763,10 +764,10 @@ function desenhoEstrutura(E, ext, temMalha, pal = PAL_TEMA, ate = null){
   }
   // blocos das estacas raiz (cor conforme a etapa do bloco)
   for (const [kb, b] of Object.entries(E.blocosAB)){
-    const cb = C?.blocos?.[kb], fb = !cb ? "none" : (d => d("CURA_BLOCO") ? pal.cura : d("ARMCONC") ? pal.conc : d("ARR") ? pal.arr : "none")(k => cb.datas[k] && (!ate || cb.datas[k] <= ate));
+    const cb = C?.blocos?.[kb], fb = corBloco ? corBloco(kb) : !cb ? "none" : (d => d("CURA_BLOCO") ? pal.cura : d("ARMCONC") ? pal.conc : d("ARR") ? pal.arr : "none")(k => cb.datas[k] && (!ate || cb.datas[k] <= ate));
     const {cantos, k, u1, y0, y1} = paraleloBloco(b.pts);
     const pg = cantos.map(([a, bb])=>G.deAB(a, bb)).map(q=>`${f(q.x)},${f(q.y)}`).join(" ");
-    o += `<polygon class="blk" data-bloco="${esc(kb)}" points="${pg}" stroke-linejoin="round" ${pinta(fb, pal.bloco)} stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}</title></polygon>`;
+    o += `<polygon class="blk" data-bloco="${esc(kb)}" points="${pg}" stroke-linejoin="round" ${pinta(fb, pal.bloco)} stroke-width="0.2" stroke-dasharray="0.6 0.4"><title>Bloco ${esc(b.nome)}${cb ? " · " + esc(cb.status) : ""}${corBloco ? " · projeto: " + SIT_PROJ[projetoDoBloco(kb).sit].nome.toLowerCase() : ""}</title></polygon>`;
     // nome à direita do bloco, no meio da altura, para não cair em cima do bloco vizinho
     const ym = (y0 + y1)/2, t = G.deAB(u1 + k*ym + 0.6, ym);
     o += `<text x="${f(t.x)}" y="${f(t.y)}" font-size="1.5" font-weight="700" dominant-baseline="middle" ${pinta(pal.blocoTxt)}>${esc(b.nome)}</text>`;
@@ -876,12 +877,13 @@ function renderMapa(sel, info){
     return {exe:"Em execução", ok:"Concretada", int:"Interferência"}[estadoSim(w, t)] || "Não iniciada"; };
   if (t){ const c = st => es.filter(e=>stEm(C.statusEst[e.id])===st).length;
     info = {...info, tot: es.length, ok: c("Concretada"), run: c("Em execução"), intf: c("Interferência")}; }
-  let o = ($("#mapa-fundo").checked ? desenhoFundo(G) : "") + desenhoEstrutura(E, ext, temMalha, PAL_TEMA, t);
+  const modoProj = VE_ARM && $("#mapa-modo").value === "proj", SITP = window.SIT_PROJ;
+  let o = ($("#mapa-fundo").checked ? desenhoFundo(G) : "") + desenhoEstrutura(E, ext, temMalha, PAL_TEMA, t, modoProj ? kb=>SITP[projetoDoBloco(kb).sit].cor : null);
   // estacas do recorte
   const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concretada":"#2e8b57","Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
   const raio = {RAIZ:0.45, "1016":0.95, "1219":1.1};
-  const modoArm = VE_ARM && $("#mapa-modo").value === "arm", corArm = ARM_COR(), modoProj = VE_ARM && $("#mapa-modo").value === "proj", SITP = window.SIT_PROJ;
+  const modoArm = VE_ARM && $("#mapa-modo").value === "arm", corArm = ARM_COR();
   for (const e of es){
     const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s), ar = modoArm ? armacaoDe(e, s) : null, pr = modoProj ? projetoDe(e) : null;
     o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)${ar ? ` · armação: ${ARM_NOME[ar.estado]} (${ar.np}/${ar.n} tramos)` : ""}${pr ? ` · projeto: ${SITP[pr.sit].nome.toLowerCase()}` : ""}</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${ar ? corArm[ar.estado] : pr ? SITP[pr.sit].forte : corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
@@ -893,19 +895,21 @@ function renderMapa(sel, info){
         font-size="1.1" font-weight="700" fill="${c}" stroke="${PAL_TEMA.papel}" stroke-width=".35" paint-order="stroke">${x.tag}</text></g>`; }
   o += desenhoNorteEscala(G, ext, temMalha);
   const vb = MAPA.vb || base;
+  const sitE = modoProj ? es.map(e=>projetoDe(e).sit) : [], sitB = modoProj ? Object.keys(E.blocosAB).map(k=>projetoDoBloco(k).sit) : [];
+  const contaSit = l => Object.keys(SITP).map(k=>[k, l.filter(s=>s===k).length]).filter(x=>x[1]).map(([k, n])=>`${n} ${SITP[k].varias}`).join(" · ");
   const recorte = [AREA_NOME[info.area], DISC_NOME[info.disc], nomeSegs(info.seg)].filter(Boolean).join(" · ");
   $("#mapa-svg").innerHTML = `<svg id="planta" tabindex="0" data-setas=".est" aria-label="Planta das estacas: setas andam entre as estacas, Enter abre" viewBox="${f(vb.x)} ${f(vb.y)} ${f(vb.w)} ${f(vb.h)}" font-family="Segoe UI,Arial,sans-serif" preserveAspectRatio="xMidYMid meet">${o}</svg>
     <div class="carimbo">
       <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – ${modoArm ? "ARMAÇÃO" : modoProj ? "PROJETO" : "AVANÇO"}</b><span>Laje estaqueada · Terminal de contêineres</span></div>
       <div class="cb-cel"><span>Recorte</span><b>${esc(recorte)}</b></div>
       ${modoArm ? `<div class="cb-cel"><span>Armação</span><b>${["pronta","parcial","inst"].map(k=>`${es.filter(e=>armacaoDe(e).estado===k).length} ${ARM_NOME[k].toLowerCase()}`).join(" · ")}</b></div>` : ""}
-      ${modoProj ? `<div class="cb-cel"><span>Projeto</span><b>${Object.keys(SITP).map(k=>[k, es.filter(e=>projetoDe(e).sit===k).length]).filter(x=>x[1]).map(([k, n])=>`${n} ${SITP[k].varias}`).join(" · ")}</b></div>` : ""}
+      ${modoProj ? `<div class="cb-cel"><span>Projeto</span><b>Estacas: ${contaSit(sitE)}${sitB.length ? `<br>Blocos: ${contaSit(sitB).replace("liberadas", "liberados").replace("rejeitadas", "rejeitados")}` : ""}</b></div>` : ""}
       <div class="cb-cel"${modoArm || modoProj ? ' style="display:none"' : ""}><span>Estacas</span><b>${info.ok} concretadas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
       <div class="cb-cel"><span>Posição em</span><b>${fmtData(t || hoje())}</b></div>
       <div class="cb-leg">
-        ${modoArm ? ["nada","parcial","pronta","inst"].map(k=>`<span><i class="lg" style="background:${corArm[k]}"></i>${ARM_NOME[k]}</span>`).join("") : modoProj ? Object.keys(SITP).filter(k=>es.some(e=>projetoDe(e).sit===k)).map(k=>`<span><i class="lg" style="background:${SITP[k].forte}"></i>${SITP[k].nome}</span>`).join("") : `<span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concretada</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>`}
+        ${modoArm ? ["nada","parcial","pronta","inst"].map(k=>`<span><i class="lg" style="background:${corArm[k]}"></i>${ARM_NOME[k]}</span>`).join("") : modoProj ? Object.keys(SITP).filter(k=>sitE.includes(k) || sitB.includes(k)).map(k=>`<span><i class="lg" style="background:${SITP[k].forte}"></i>${SITP[k].nome}</span>`).join("") : `<span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concretada</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>`}
         <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz Ø410</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span>
-        <span><i class="lg" style="border-radius:2px;background:#fff0c2;border:1px dashed #3b7dd8"></i>Bloco arrasado</span><span><i class="lg" style="border-radius:2px;background:#bfe3cc;border:1px dashed #3b7dd8"></i>Bloco concretado</span>
+        ${modoProj ? (sitB.length ? `<span>Blocos: mesmas cores, em tom claro</span>` : "") : `<span><i class="lg" style="border-radius:2px;background:#fff0c2;border:1px dashed #3b7dd8"></i>Bloco arrasado</span><span><i class="lg" style="border-radius:2px;background:#bfe3cc;border:1px dashed #3b7dd8"></i>Bloco concretado</span>`}
       </div>
     </div>`;
   enquadrarPlanta(false);
@@ -984,7 +988,7 @@ function focarBloco(kb, el){
   MAPA.blocoFoco = kb;
   const c = $("#bloco-card");
   c.innerHTML = `<b>Bloco ${esc(b.nome)}</b><span class="muted">Segmento ${esc(nomeSegmento(b.segmento))} · ${b.nExec}/${b.n} estacas injetadas · ${esc(b.status)}${b.curaBlocoFim ? ` · cura ${b.datas.CURA_BLOCO ? "concluída em" : "até"} ${fmtData(b.curaBlocoFim)}` : ""}</span>
-    <span class="muted">Toque numa estaca para abrir a vista dela.</span>
+    ${$("#mapa-modo").value === "proj" ? linhaProjeto(projetoDoBloco(kb)) : ""}<span class="muted">Toque numa estaca para abrir a vista dela.</span>
     <span class="bc-acoes"><button type="button" class="btn sm" id="bc-abrir">Abrir bloco</button><button type="button" class="btn sec sm" id="bc-fechar" title="Voltar à planta inteira">Ver tudo</button></span>`;
   c.hidden = false;
   $("#bc-abrir").onclick = () => VX.abrirBloco(kb);
@@ -1360,7 +1364,9 @@ if (VE_ARM) document.body.dataset.vearm = "1";
 const TRAMOS_PROJ = window.ESTACAS_PROJ.tramos;
 const _tramos = new Map();
 // projeto da estaca: a PIOR situação entre o estaqueamento e a armação dela. Os desenhos (docs) só vêm para gestão e administradores
-function projetoDe(e){ const k = (tramosDe(e).doc || "").slice(0, 9), FB = window.FB || {}; return FB.projetos?.[k] || {sit: FB.cores?.[k] || "SEM DADO", docs: []}; }
+const projetoDoBloco = k => { const FB = window.FB || {}; return FB.projetos?.[k] || {sit: FB.cores?.[k] || "SEM DADO", docs: []}; };   // k: chave do bloco ou desenho de armação
+const projetoDe = e => projetoDoBloco((tramosDe(e).doc || "").slice(0, 9));
+const linhaProjeto = p => !(window.FB?.cores || window.FB?.projetos) ? "" : `<div class="muted" style="font-size:11px;margin-top:4px">Situação do projeto: <b>${SIT_PROJ[p.sit].nome}</b>${p.docs.map(d=>` · ${esc(d.papel)} ${esc(d.dwg)}${d.rev ? " rev. " + esc(d.rev) : ""}: ${SIT_PROJ[d.situacao].nome.toLowerCase()}`).join("")}</div>`;
 window.aoProjetos = () => { if (abaAtual === "painel" && MAPA.ultimo && $("#mapa-modo").value === "proj") renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
 function tramosDe(e){
   if (_tramos.has(e.id)) return _tramos.get(e.id);
@@ -1469,7 +1475,7 @@ const VX = {
       ${(()=>{ const a = pecas.find(p=>p.arm)?.arm;   // produção: apontar tramos sem sair da vista
         return PRODUCAO && a ? `<div class="vx-arm"><b>Armação</b>${AR.gaiola(a)}<span>${AR.texto(a)}</span><button type="button" class="btn sm" id="vx-arm">${a.estado==="inst" ? "Ver tramos" : "Apontar tramos"}</button></div>` : ""; })()}
       <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc([e.documento, tramosDe(e).doc].filter(Boolean).join(" / "))}</div>
-      ${window.FB?.cores || window.FB?.projetos ? (()=>{ const p = projetoDe(e), N = window.SIT_PROJ; return `<div class="muted" style="font-size:11px;margin-top:4px">Situação do projeto: <b>${N[p.sit].nome}</b>${p.docs.map(d=>` · ${esc(d.papel)} ${esc(d.dwg)}${d.rev ? " rev. " + esc(d.rev) : ""}: ${N[d.situacao].nome.toLowerCase()}`).join("")}</div>`; })() : ""}`;
+      ${linhaProjeto(projetoDe(e))}`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Juntar" : "Separar"; };
     if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id);
@@ -1496,6 +1502,7 @@ const VX = {
       <div class="vx-wrap" id="vx-wrap"><button type="button" class="btn sec sm alto" id="vx-exp">Juntar</button><div class="vx-msg" id="vx-msg">A vista 3D não carregou neste navegador.</div></div>
       <div class="lm">${this.legendaMini(minis)}</div>
       <div class="muted" style="font-size:11px;margin:4px 0 10px">Toque numa estaca para abrir a vista dela · arraste para girar · role ou use dois dedos para aproximar · estacas encurtadas e espessura do bloco ilustrativa (cotas reais na tabela de cada estaca).</div>
+      ${linhaProjeto(projetoDoBloco(kb))}
       <ol class="bl-et">${ETAPAS_BLOCO.map(x=>`<li class="${b.datas[x.id] ? "ok" : ""}"><b>${x.auto ? "Cura do bloco" : esc(x.nome)}</b><span>${x.auto ? curaBloco(b) : etapaBloco(b, x.id)}</span></li>`).join("")}</ol>
       <div style="overflow:auto;margin-top:10px"><table class="vx-tab junta"><thead><tr><th>Estaca</th><th>Situação</th><th>Término</th><th>Cura</th></tr></thead><tbody>
         ${es.map(e=>{ const s = C.statusEst[e.id], d = x=>fmtData(x).replace("/20", "/"), et = this.etapaMini(minis.get(e.id));

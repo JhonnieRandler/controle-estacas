@@ -46,6 +46,8 @@ for (const [segmento, estaca, tipo, , bloco_eixo, , , arr, , , pe] of cad) {
   assert.ok(!r.estimado && PJ.liberacao[r.doc.slice(0, 9)], estaca); assert.ok(r.t.length === 3 ? sobra > 4.5 && sobra < 5.2 : sobra > 5.9 && sobra < 6.5, `${segmento} ${estaca} ${sobra}`);
   assert.equal(PJ.tramos.filter((x) => x.seg === segmento && x.estacas?.includes(estaca)).length, tipo === "RAIZ" ? 0 : 1, estaca);
 }
+// todo bloco de estacas raiz tem a lista de desenhos dele
+for (const k of new Set(cad.filter((l) => l[2] === "RAIZ").map((l) => l[0] + "|" + l[4]))) assert.ok(PJ.liberacao[k]?.length, k);
 // o Painel Gerencial lê o arquivo como JSON
 assert.deepEqual(JSON.parse(le("dados/projetos.js").split("window.ESTACAS_PROJ = ")[1].trim().replace(/;$/, "")), PJ);
 // cor por projeto: sem nada publicado; só a cor; com os desenhos

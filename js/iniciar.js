@@ -82,7 +82,7 @@ async function iniciar() {
   // gestão e administradores: desenho com revisão nova (estaqueamento, memória, armação e forma dos blocos) e, na vista da estaca, a situação de cada um
   if (verCron) {
     const usados = [...(dados.estado.estacas || []).map((e) => [e.segmento, e.documento]),
-      ...window.ESTACAS_PROJ.tramos.map((t) => [`armação ${t.seg}`, `WS-F3-CON-ENG-GEN-CIV-${t.doc}`]), ["blocos B1 a B6", "WS-F3-CON-ENG-GEN-CIV-DWG-00046-A"]];
+      ...window.ESTACAS_PROJ.tramos.map((t) => [`armação ${t.seg}`, `WS-F3-CON-ENG-GEN-CIV-${t.doc}`]), ["forma dos blocos B1 a B6", "WS-F3-CON-ENG-GEN-CIV-DWG-00046-A"]];
     avisarProjetos(document.getElementById("proj-aviso"), usados.flatMap(([onde, t]) => desenhosDe(t).map((d) => ({ ...d, onde })))).then((c) => {
       if (c) { window.FB.projetos = situacaoTipos(window.ESTACAS_PROJ.liberacao, c.docs); window.aoProjetos?.(); }
     });

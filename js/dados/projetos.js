@@ -1,6 +1,7 @@
 /* Desenhos de armação das estacas (lidos em 29/12/2026) e os desenhos que liberam cada estaca.
    tramos: comprimento de cada tramo em metros, de cima para baixo, com o desenho e a revisão de onde saiu.
-   liberacao: por desenho de armação, os que precisam estar liberados para executar (a cor na planta é a pior situação).
+   liberacao: por desenho de armação, os que precisam estar liberados para executar (a cor na planta é a pior situação);
+   e, por bloco de estacas raiz ("01A|B1"), a forma e a armadura dele.
    O Painel Gerencial lê este arquivo ao publicar a planilha da Engenharia: depois de "=" só pode haver JSON. */
 window.ESTACAS_PROJ = {"tramos":[
 {"seg":"01A","tipo":"RAIZ","blocos":["B1","B2","B3","B4","B5"],"t":[12,12,9],"doc":"DWG-00014-B","nome":"Raiz, blocos B1 a B5"},
@@ -66,4 +67,13 @@ window.ESTACAS_PROJ = {"tramos":[
 "DWG-00055":[{"papel":"Estaqueamento","dwg":"DWG-00054"},{"papel":"Armação","dwg":"DWG-00055"}],
 "DWG-00056":[{"papel":"Estaqueamento","dwg":"DWG-00054"},{"papel":"Armação","dwg":"DWG-00056"}],
 "DWG-00199":[{"papel":"Estaqueamento","dwg":"DWG-00198"},{"papel":"Armação","dwg":"DWG-00199"}],
-"DWG-00200":[{"papel":"Estaqueamento","dwg":"DWG-00198"},{"papel":"Armação","dwg":"DWG-00200"}]}};
+"DWG-00200":[{"papel":"Estaqueamento","dwg":"DWG-00198"},{"papel":"Armação","dwg":"DWG-00200"}],
+"01A|B1":[{"papel":"Forma","dwg":"DWG-00046"},{"papel":"Armadura","dwg":"DWG-00086"}],
+"01A|B2":[{"papel":"Forma","dwg":"DWG-00046"},{"papel":"Armadura","dwg":"DWG-00087"}],
+"01A|B3":[{"papel":"Forma","dwg":"DWG-00046"},{"papel":"Armadura","dwg":"DWG-00087"}],
+"01A|B4":[{"papel":"Forma","dwg":"DWG-00046"},{"papel":"Armadura","dwg":"DWG-00087"}],
+"01A|B5":[{"papel":"Forma","dwg":"DWG-00046"},{"papel":"Armadura","dwg":"DWG-00087"}],
+"01A|B6":[{"papel":"Forma","dwg":"DWG-00046"},{"papel":"Armadura","dwg":"DWG-00088"}],
+"04|B7":[{"papel":"Forma","dwg":"ainda sem desenho emitido"},{"papel":"Armadura","dwg":"ainda sem desenho emitido"}],
+"04|B8":[{"papel":"Forma","dwg":"ainda sem desenho emitido"},{"papel":"Armadura","dwg":"ainda sem desenho emitido"}],
+"04|B9":[{"papel":"Forma","dwg":"ainda sem desenho emitido"},{"papel":"Armadura","dwg":"ainda sem desenho emitido"}]}};
