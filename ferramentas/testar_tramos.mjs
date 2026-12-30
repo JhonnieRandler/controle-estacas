@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 const le = (f) => readFileSync(new URL(`../js/${f}`, import.meta.url), "utf8").replace(/\r/g, "");
 const app = le("app.js"), corta = (a, b) => { const i = app.indexOf(a), j = app.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return app.slice(i, j); };
 const el = () => new Proxy(function () {}, { get: (t, k) => k === Symbol.toPrimitive ? () => "" : k === "open" ? false : t[k] ?? el(), set: (t, k, v) => (t[k] = v, true), apply: () => el() });
-const window = {}; for (const f of ["cadastro", "projetos"]) new Function("window", le(`dados/${f}.js`))(window);
+const window = {}; for (const f of ["cadastro", "projetos", "fundo"]) new Function("window", le(`dados/${f}.js`))(window);
 const T = new Function("$", "document", "localStorage", "window", `
   const HJ = "2026-12-28", hoje = () => HJ, somaDias = (d) => d, esc = String, fmtData = String, abaAtual = "", CAMPO = true, INTERNO = true, CURA_DIAS = 3, PAL_TEMA = {};
   const nomeSegmento = String, tipoNome = (e) => e.tipo, tipoChave = (e) => e.tipo, estacaPorId = (id) => S.estacas.find((e) => e.id === id), AP = {}, render = () => {}, salvar = () => Promise.resolve(1);
@@ -48,6 +48,14 @@ for (const [segmento, estaca, tipo, , bloco_eixo, , , arr, , , pe] of cad) {
 }
 // todo bloco de estacas raiz tem a lista de desenhos dele
 for (const k of new Set(cad.filter((l) => l[2] === "RAIZ").map((l) => l[0] + "|" + l[4]))) assert.ok(PJ.liberacao[k]?.length, k);
+// contorno da laje (ferramentas/gerar_laje.py): cada estaca cai dentro do próprio segmento, com o raio dela
+const { E0, N0, laje } = window.FUNDO_CAIS, foraDe = (P, x, y) => { let d = 1e9, dentro = false;
+  P.forEach(([x1, y1], i) => { const [x2, y2] = P[(i + 1) % P.length], u = Math.max(0, Math.min(1, ((x - x1) * (x2 - x1) + (y - y1) * (y2 - y1)) / ((x2 - x1) ** 2 + (y2 - y1) ** 2)));
+    d = Math.min(d, Math.hypot(x - x1 - u * (x2 - x1), y - y1 - u * (y2 - y1))); if ((y1 > y) !== (y2 > y) && x < x1 + (y - y1) * (x2 - x1) / (y2 - y1)) dentro = !dentro; });
+  return dentro ? d : -d; };
+const folgas = cad.map((l) => [foraDe(laje[l[0]], l[5] - E0, l[6] - N0), l[0] + " " + l[1]]).sort((a, b) => a[0] - b[0]);
+if (process.argv[2] === "-v") console.log(folgas.slice(0, 12));
+assert.ok(folgas[0][0] > .2, folgas[0].join());
 // o Painel Gerencial lê o arquivo como JSON
 assert.deepEqual(JSON.parse(le("dados/projetos.js").split("window.ESTACAS_PROJ = ")[1].trim().replace(/;$/, "")), PJ);
 // cor por projeto: sem nada publicado; só a cor; com os desenhos
