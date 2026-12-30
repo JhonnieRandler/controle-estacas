@@ -295,4 +295,7 @@ export async function publicarCronogramaBase(crono, fonte) {
   await b.commit();
   await registrarPublicacao(ID, { tipo: "cronograma base", quantidade: crono?.grupos?.length || 0, arquivos: [fonte || null] });
 }
+/** Situação dos desenhos de cada estaca, para as cores da planta: cb({ "DWG-00049": situação } ou null). Só acesso aprovado;
+    grava o Painel Gerencial, junto com a planilha da Engenharia. */
+export const ouvirCores = (cb, erro) => ouvir(refDoc(ID, "projetos", "cores"), (d) => cb(d.exists() ? d.data().cores || null : null), erro);
 export const registrar = (dados) => registrarPublicacao(ID, dados);

@@ -17,7 +17,7 @@ import { ligarPdf } from "../../controles/js/imprimir.js";
 import { celular } from "../../controles/js/celular.js";
 import { alturaPlanta, ligarGestos } from "../../controles/js/gestos.js";
 import { montar as montarConta } from "../../controles/js/conta.js";
-import { avisarProjetos, desenhosDe } from "../../controles/js/projetos.js";
+import { avisarProjetos, desenhosDe, situacaoTipos, SIT_PROJ } from "../../controles/js/projetos.js";
 
 const V = new URL(import.meta.url).searchParams.get("v");            // versão (ver importmap no HTML)
 const comV = (u) => (V ? `${u}?v=${V}` : u);
@@ -52,6 +52,8 @@ async function iniciar() {
 
   await script(comV("js/dados/cadastro.js"));
   await script(comV("js/dados/fundo.js"));
+  await script(comV("js/dados/projetos.js"));
+  window.SIT_PROJ = SIT_PROJ;
   Object.assign(window, { carregarXLSX, carregar3D });       // js/app.js não é módulo
   window.alturaPlanta = alturaPlanta; window.ligarGestos = ligarGestos;          // js/app.js é script comum, não módulo
   await script(comV("js/app.js"));
@@ -75,8 +77,16 @@ async function iniciar() {
   };
   perdidas.forEach((d, parte) => aoMudar(parte, d));
 
-  // gestão e administradores: desenho do cadastro com revisão nova no controle de projetos
-  if (verCron) avisarProjetos(document.getElementById("proj-aviso"), (dados.estado.estacas || []).flatMap((e) => desenhosDe(e.documento).map((d) => ({ ...d, onde: e.segmento }))));
+  // cores da planta por projeto: quem tem acesso aprovado
+  if (ses.papel) E.ouvirCores((c) => { window.FB.cores = c; window.aoProjetos?.(); }, (e) => console.warn("Firebase (projetos):", e.code || e));
+  // gestão e administradores: desenho com revisão nova (estaqueamento, memória, armação e forma dos blocos) e, na vista da estaca, a situação de cada um
+  if (verCron) {
+    const usados = [...(dados.estado.estacas || []).map((e) => [e.segmento, e.documento]),
+      ...window.ESTACAS_PROJ.tramos.map((t) => [`armação ${t.seg}`, `WS-F3-CON-ENG-GEN-CIV-${t.doc}`]), ["blocos B1 a B6", "WS-F3-CON-ENG-GEN-CIV-DWG-00046-A"]];
+    avisarProjetos(document.getElementById("proj-aviso"), usados.flatMap(([onde, t]) => desenhosDe(t).map((d) => ({ ...d, onde })))).then((c) => {
+      if (c) { window.FB.projetos = situacaoTipos(window.ESTACAS_PROJ.liberacao, c.docs); window.aoProjetos?.(); }
+    });
+  }
 
   carregar3D().catch((e) => console.warn(e));                // adianta a vista 3D, com a página já aberta
   montarConta(ses);

@@ -881,10 +881,10 @@ function renderMapa(sel, info){
   const corSt = {"Não iniciada":PAL_TEMA.naoIni,"Em execução":"#f0b400","Concretada":"#2e8b57","Interferência":COR_INTERF};
   const corTp = {RAIZ:"#3b7dd8","1016":"#e08a3c","1219":"#6b4fbb"};
   const raio = {RAIZ:0.45, "1016":0.95, "1219":1.1};
-  const modoArm = VE_ARM && $("#mapa-modo").value === "arm", corArm = ARM_COR();
+  const modoArm = VE_ARM && $("#mapa-modo").value === "arm", corArm = ARM_COR(), modoProj = VE_ARM && $("#mapa-modo").value === "proj", SITP = window.SIT_PROJ;
   for (const e of es){
-    const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s), ar = modoArm ? armacaoDe(e, s) : null;
-    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)${ar ? ` · armação: ${ARM_NOME[ar.estado]} (${ar.np}/${ar.n} tramos)` : ""}</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${ar ? corArm[ar.estado] : corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
+    const p = P.get(e.id), s = C.statusEst[e.id], k = tipoChave(e), stE = stEm(s), ar = modoArm ? armacaoDe(e, s) : null, pr = modoProj ? projetoDe(e) : null;
+    o += `<g class="est" data-id="${esc(e.id)}"><title>${esc(nomeSegmento(e.segmento))} · ${esc(e.estaca)} · ${tipoNome(e)} · ${stE}${!t && s.intAtiva ? " desde " + fmtData(s.intAtiva.data) + (s.intAtiva.obs ? " – " + esc(s.intAtiva.obs) : "") : ""} (${s.nConcl}/${s.nEtapas} etapas)${ar ? ` · armação: ${ARM_NOME[ar.estado]} (${ar.np}/${ar.n} tramos)` : ""}${pr ? ` · projeto: ${SITP[pr.sit].nome.toLowerCase()}` : ""}</title><circle cx="${f(p.x)}" cy="${f(p.y)}" r="${raio[k]}" style="fill:${ar ? corArm[ar.estado] : pr ? SITP[pr.sit].forte : corSt[stE]}" stroke="${corTp[k]}" stroke-width="${k==="RAIZ"?0.16:0.28}"/></g>`;
   }
   if ($("#mapa-ensaios").checked) for (const x of ENSAIOS){ const p = P.get(x.estacaId), e = es.find(y=>y.id===x.estacaId); if (!p || !e) continue;
     const r = raio[tipoChave(e)] * 2.2, c = x.tipo==="PCE" ? "#d63cc8" : "#e0413a", feito = !!S.ensaios[x.tag];
@@ -896,13 +896,14 @@ function renderMapa(sel, info){
   const recorte = [AREA_NOME[info.area], DISC_NOME[info.disc], nomeSegs(info.seg)].filter(Boolean).join(" · ");
   $("#mapa-svg").innerHTML = `<svg id="planta" tabindex="0" data-setas=".est" aria-label="Planta das estacas: setas andam entre as estacas, Enter abre" viewBox="${f(vb.x)} ${f(vb.y)} ${f(vb.w)} ${f(vb.h)}" font-family="Segoe UI,Arial,sans-serif" preserveAspectRatio="xMidYMid meet">${o}</svg>
     <div class="carimbo">
-      <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – ${modoArm ? "ARMAÇÃO" : "AVANÇO"}</b><span>Laje estaqueada · Terminal de contêineres</span></div>
+      <div class="cb-tit"><b>PLANTA DE ESTAQUEAMENTO – ${modoArm ? "ARMAÇÃO" : modoProj ? "PROJETO" : "AVANÇO"}</b><span>Laje estaqueada · Terminal de contêineres</span></div>
       <div class="cb-cel"><span>Recorte</span><b>${esc(recorte)}</b></div>
       ${modoArm ? `<div class="cb-cel"><span>Armação</span><b>${["pronta","parcial","inst"].map(k=>`${es.filter(e=>armacaoDe(e).estado===k).length} ${ARM_NOME[k].toLowerCase()}`).join(" · ")}</b></div>` : ""}
-      <div class="cb-cel"${modoArm ? ' style="display:none"' : ""}><span>Estacas</span><b>${info.ok} concretadas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
+      ${modoProj ? `<div class="cb-cel"><span>Projeto</span><b>${Object.keys(SITP).map(k=>[k, es.filter(e=>projetoDe(e).sit===k).length]).filter(x=>x[1]).map(([k, n])=>`${n} ${SITP[k].varias}`).join(" · ")}</b></div>` : ""}
+      <div class="cb-cel"${modoArm || modoProj ? ' style="display:none"' : ""}><span>Estacas</span><b>${info.ok} concretadas · ${info.run} em execução${info.intf ? ` · ${info.intf} com interferência` : ""} · ${info.tot-info.ok-info.run-info.intf} não iniciadas</b></div>
       <div class="cb-cel"><span>Posição em</span><b>${fmtData(t || hoje())}</b></div>
       <div class="cb-leg">
-        ${modoArm ? ["nada","parcial","pronta","inst"].map(k=>`<span><i class="lg" style="background:${corArm[k]}"></i>${ARM_NOME[k]}</span>`).join("") : `<span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concretada</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>`}
+        ${modoArm ? ["nada","parcial","pronta","inst"].map(k=>`<span><i class="lg" style="background:${corArm[k]}"></i>${ARM_NOME[k]}</span>`).join("") : modoProj ? Object.keys(SITP).filter(k=>es.some(e=>projetoDe(e).sit===k)).map(k=>`<span><i class="lg" style="background:${SITP[k].forte}"></i>${SITP[k].nome}</span>`).join("") : `<span><i class="lg" style="background:#c5ccd6"></i>Não iniciada</span><span><i class="lg" style="background:#f0b400"></i>Em execução</span><span><i class="lg" style="background:#2e8b57"></i>Concretada</span><span><i class="lg" style="background:${COR_INTERF}"></i>Interferência</span>`}
         <span><i class="lg anel" style="border-color:#3b7dd8"></i>Raiz Ø410</span><span><i class="lg anel" style="border-color:#e08a3c"></i>Ø1016</span><span><i class="lg anel" style="border-color:#6b4fbb"></i>Ø1219</span>
         <span><i class="lg" style="border-radius:2px;background:#fff0c2;border:1px dashed #3b7dd8"></i>Bloco arrasado</span><span><i class="lg" style="border-radius:2px;background:#bfe3cc;border:1px dashed #3b7dd8"></i>Bloco concretado</span>
       </div>
@@ -1355,16 +1356,12 @@ const PRODUCAO = document.body.dataset.lancaArm === "1";   // aponta os tramos d
 // quem vê a planta pintada pela armação e o resumo do Painel: produção, editores e gerentes
 const VE_ARM = INTERNO;
 if (VE_ARM) document.body.dataset.vearm = "1";
-// tramos de projeto (m, de cima para baixo) lidos dos desenhos de armação; as demais estacas são estimadas
-const TRAMOS_PROJ = [
-  {seg:"01A", tipo:"RAIZ", blocos:["B1","B2","B3","B4","B5"], t:[12, 12, 9], doc:"DWG-00014-A2", nome:"Raiz, blocos B1 a B5"},
-  {seg:"01A", tipo:"RAIZ", blocos:["B6"], t:[12, 12, 9.05], doc:"DWG-00014-A2", nome:"Raiz, bloco B6"},
-  {seg:"04", tipo:"RAIZ", t:[12, 7.25, 10.8], doc:"DWG-00201-0", nome:"Raiz, blocos B7 a B9"},
-  {seg:"01A", estacas:["1-A","1-B","2-A","2-B","2-C","2-D","2-E"], t:[12, 12, 11.27], doc:"DWG-00012-B", nome:"Ø1219: 1-A, 1-B, 2-A a 2-E"},
-  {seg:"01A", estacas:["1-H","2-H"], t:[12, 12, 8.51], doc:"DWG-00012-B", nome:"Ø1219: 1-H e 2-H"},
-  {seg:"01A", estacas:["0-A","0-B","1-C","2-F","2-G"], t:[12, 12, 6.95, 6.95], doc:"DWG-00013-B", nome:"0-A, 0-B, 1-C, 2-F, 2-G"},
-  {seg:"01A", estacas:["0-C1","0-C2","0-D1","0-D2","1-E1","1-E2","1-F1","1-F2","1-G1","1-G2"], t:[12, 11.85, 6.48, 6.48], doc:"DWG-00013-B", nome:"0-C1 a 1-G2 (10 estacas)"}];
+// tramos de projeto (m, de cima para baixo), lidos dos desenhos de armação: js/dados/projetos.js. Estaca fora deles é estimada
+const TRAMOS_PROJ = window.ESTACAS_PROJ.tramos;
 const _tramos = new Map();
+// projeto da estaca: a PIOR situação entre o estaqueamento e a armação dela. Os desenhos (docs) só vêm para gestão e administradores
+function projetoDe(e){ const k = (tramosDe(e).doc || "").slice(0, 9), FB = window.FB || {}; return FB.projetos?.[k] || {sit: FB.cores?.[k] || "SEM DADO", docs: []}; }
+window.aoProjetos = () => { if (abaAtual === "painel" && MAPA.ultimo && $("#mapa-modo").value === "proj") renderMapa(MAPA.ultimo.sel, MAPA.ultimo.info); };
 function tramosDe(e){
   if (_tramos.has(e.id)) return _tramos.get(e.id);
   const i = TRAMOS_PROJ.findIndex(r=>r.seg===e.segmento && (r.estacas ? r.estacas.includes(e.estaca) : r.tipo===e.tipo && (!r.blocos || r.blocos.includes(e.bloco_eixo))));
@@ -1471,7 +1468,8 @@ const VX = {
       </tbody></table></div>
       ${(()=>{ const a = pecas.find(p=>p.arm)?.arm;   // produção: apontar tramos sem sair da vista
         return PRODUCAO && a ? `<div class="vx-arm"><b>Armação</b>${AR.gaiola(a)}<span>${AR.texto(a)}</span><button type="button" class="btn sm" id="vx-arm">${a.estado==="inst" ? "Ver tramos" : "Apontar tramos"}</button></div>` : ""; })()}
-      <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc(e.documento || "")}</div>`;
+      <div class="muted" style="font-size:11px;margin-top:8px">Projeto: arrasamento EL. ${fmt(e.cota_arrasamento_m)} · pé da camisa EL. ${fmt(e.cota_pe_camisa_m)} · pé do pino EL. ${fmt(e.cota_pe_pino_m)} m · ${esc([e.documento, tramosDe(e).doc].filter(Boolean).join(" / "))}</div>
+      ${window.FB?.cores || window.FB?.projetos ? (()=>{ const p = projetoDe(e), N = window.SIT_PROJ; return `<div class="muted" style="font-size:11px;margin-top:4px">Situação do projeto: <b>${N[p.sit].nome}</b>${p.docs.map(d=>` · ${esc(d.papel)} ${esc(d.dwg)}${d.rev ? " rev. " + esc(d.rev) : ""}: ${N[d.situacao].nome.toLowerCase()}`).join("")}</div>`; })() : ""}`;
     if (!$("#dlg").open) $("#dlg").showModal();
     $("#vx-exp").onclick = () => { this.alvo = this.alvo ? 0 : 1; $("#vx-exp").textContent = this.alvo ? "Juntar" : "Separar"; };
     if (INTERNO) $("#vx-ficha").onclick = () => abrirFicha(id);
