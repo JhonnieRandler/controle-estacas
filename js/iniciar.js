@@ -17,6 +17,7 @@ import { ligarPdf } from "../../controles/js/imprimir.js";
 import { celular } from "../../controles/js/celular.js";
 import { alturaPlanta, ligarGestos } from "../../controles/js/gestos.js";
 import { montar as montarConta } from "../../controles/js/conta.js";
+import { avisarProjetos, desenhosDe } from "../../controles/js/projetos.js";
 
 const V = new URL(import.meta.url).searchParams.get("v");            // versão (ver importmap no HTML)
 const comV = (u) => (V ? `${u}?v=${V}` : u);
@@ -73,6 +74,9 @@ async function iniciar() {
     window.aoAtualizarDados?.(novo);
   };
   perdidas.forEach((d, parte) => aoMudar(parte, d));
+
+  // gestão e administradores: desenho do cadastro com revisão nova no controle de projetos
+  if (verCron) avisarProjetos(document.getElementById("proj-aviso"), (dados.estado.estacas || []).flatMap((e) => desenhosDe(e.documento).map((d) => ({ ...d, onde: e.segmento }))));
 
   carregar3D().catch((e) => console.warn(e));                // adianta a vista 3D, com a página já aberta
   montarConta(ses);
